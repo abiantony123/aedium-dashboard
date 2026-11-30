@@ -77,6 +77,28 @@ Cowork → Scheduled → New task → Set up manually: name "Aedium PO intake", 
 - Run the test emails again → nothing should be processed twice (`po_emails_seen`).
 - Hand-over to Aedium: same steps with Melixa's account (or a shared po@ mailbox), Aedium's tenant consent, a key created under Melixa's MIS role, summary address = Melixa, NDA client list in the task prompt, and the DPDP review.
 
+## Original PDFs for email POs (OneDrive + Ask)
+
+**Why it is needed.** Tested 30 Nov 2026: the Microsoft 365 connector returns an email attachment to Cowork as **extracted text only**, never the file. So the agent can stage the PO, but the PDF itself never reaches the MIS or OneDrive (example: OBH-PO-26-1188 from email "TP11"). Cowork cannot save the original, so the MIS fetches it.
+
+**How it works.** `npm run kb-sync` (in `aedium-mis-app`, see the OneDrive folder sync) now does, every run:
+1. **Outlook → OneDrive:** for each *approved* PO the agent staged from email that still has no PDF, it downloads the email's PDF attachment through Microsoft Graph (by the Outlook message id the agent logged) and saves it as `aedium_onedrive\PO\<Client>\<PO number> v<n>.pdf`.
+2. **MIS → OneDrive:** an approved PO whose PDF exists only in the MIS (Manual PO intake, RAG "Attach PDF") is copied into the same folder layout.
+3. **OneDrive → MIS:** every PDF in the PO folder is attached to its approved PO version and indexed for Ask.
+
+An email with no PDF attachment is listed on the RAG tab ("the email has no PDF attachment").
+
+**One-time setup for step 1 (≈10 min, personal Microsoft account):**
+1. Go to https://portal.azure.com and sign in with abiantony@hotmail.com. If it asks you to create a directory / free Azure account, do so (app registrations cost nothing).
+2. Microsoft Entra ID → **App registrations → New registration**. Name `Aedium KB sync`. Supported account types: **Personal Microsoft accounts only**. No redirect URI. Register.
+3. **Authentication** → Advanced settings → **Allow public client flows: Yes** → Save (needed for the sign-in code).
+4. **API permissions** → Add a permission → Microsoft Graph → **Delegated** → `Mail.Read` → Add. (Read-only; no send, no delete.)
+5. Copy the **Application (client) ID** from Overview into `aedium-mis-app/.env.local` as `KB_GRAPH_CLIENT_ID=<id>`. It is not a secret, but keep it out of chat.
+6. Run `npm run kb-sync -- --login`, open the link it prints, enter the code, sign in and accept. The sign-in is stored in `aedium-mis-app/.kb-graph-token.json` (git-ignored; delete it to sign out).
+7. Run `npm run kb-sync`: the first line should no longer say "Outlook PDF capture off".
+
+Only the mailbox's attachments for POs already staged by the agent are read; nothing else in the mailbox is touched. Production at Aedium uses the same Graph call from the phase 2 Entra app instead.
+
 ## Test emails and expected results
 
 | # | Send | Expected |

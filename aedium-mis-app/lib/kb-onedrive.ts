@@ -5,7 +5,8 @@
 // (po-files / kb-files) so the deployed app can search and open it. New or changed files are indexed,
 // a Legal file deleted from OneDrive leaves Ask on the next run. Tracker data is never touched (BR13).
 import { createHash } from "node:crypto";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile, mkdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { Db } from "./supabase/server";
 import type { Actor } from "./agents/actions";
@@ -52,15 +53,44 @@ export function legalTypeFromPath(rel: string): LegalType {
 }
 const projectFrom = (rel: string) => { const m = rel.match(/R[\s_-]?(\d{4})[\s_-]?(\d{3})/i); return m ? `R-${m[1]}-${m[2]}` : null; };
 
-export type SyncReport = { po: { attached: string[]; unchanged: number; unmatched: string[]; failed: string[] }; legal: { added: string[]; updated: string[]; unchanged: number; removed: string[]; failed: string[] } };
+export type SyncReport = { po: { exported: string[]; attached: string[]; unchanged: number; unmatched: string[]; failed: string[] }; legal: { added: string[]; updated: string[]; unchanged: number; removed: string[]; failed: string[] } };
 
 export async function syncOneDrive(sb: Db, root: string, opts: { dryRun?: boolean; log?: (s: string) => void } = {}): Promise<SyncReport> {
   const log = opts.log ?? (() => {});
-  const rep: SyncReport = { po: { attached: [], unchanged: 0, unmatched: [], failed: [] }, legal: { added: [], updated: [], unchanged: 0, removed: [], failed: [] } };
+  const rep: SyncReport = { po: { exported: [], attached: [], unchanged: 0, unmatched: [], failed: [] }, legal: { added: [], updated: [], unchanged: 0, removed: [], failed: [] } };
   const rel = (p: string) => relative(root, p).split(sep).join("/");
   const read = async (p: string) => { const s = await stat(p); if (s.size > MAX) throw new Error("larger than 20 MB"); const b = await readFile(p); if (b.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error("not a PDF"); return b; };
 
-  // ---------- PO ----------
+  // ---------- PO: export first ----------
+  // An approved PO whose PDF is only in the MIS (manual intake, RAG "Attach PDF") is copied into
+  // <root>/PO/<Client>/<PO number> v<n>.pdf, so OneDrive holds every source file; the import below links it.
+  const poDir0 = await folder(root, ["po", "pos", "purchase orders"]);
+  {
+    const { data: rows } = await sb.from("po_inbox").select("po_id,file_path,purchase_orders!po_inbox_po_id_fkey(po_number,version,status,client_name)").not("po_id", "is", null).not("file_path", "is", null).order("id", { ascending: false });
+    type Row = { po_id: number; file_path: string; purchase_orders: { po_number: string; version: number; status: string; client_name: string | null } | null };
+    const seenPo = new Set<number>();
+    for (const r of (rows ?? []) as unknown as Row[]) {
+      if (seenPo.has(r.po_id)) continue;
+      seenPo.add(r.po_id);
+      const po = r.purchase_orders;
+      if (!po || po.status !== "approved" || r.file_path.startsWith("onedrive/")) continue;
+      const safe = (x: string) => x.replace(/[<>:"/\\|?*]+/g, "-").trim();
+      const dir = join(poDir0 ?? join(root, "PO"), safe(po.client_name ?? "Unknown client"));
+      const out = join(dir, `${safe(po.po_number)} v${po.version}.pdf`);
+      if (existsSync(out)) continue;
+      try {
+        if (!opts.dryRun) {
+          const dl = await sb.storage.from("po-files").download(r.file_path);
+          if (dl.error) throw new Error(dl.error.message);
+          await mkdir(dir, { recursive: true });
+          await writeFile(out, Buffer.from(await dl.data.arrayBuffer()));
+        }
+        rep.po.exported.push(`${po.po_number} v${po.version} → ${rel(out)}`);
+      } catch (e) { rep.po.failed.push(`export ${po.po_number} v${po.version}: ${e instanceof Error ? e.message : e}`); }
+    }
+  }
+
+  // ---------- PO: import ----------
   const poDir = await folder(root, ["po", "pos", "purchase orders"]);
   if (poDir) {
     const { data: pos, error } = await sb.from("purchase_orders").select("id,po_number,version,project_number").eq("status", "approved");

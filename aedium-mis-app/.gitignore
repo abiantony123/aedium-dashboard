@@ -13,3 +13,6 @@ next-env.d.ts
 
 # OneDrive sync log (scripts/schedule-kb-sync.ps1)
 kb-sync.log
+
+# Outlook sign-in for kb-sync (refresh token, never commit)
+.kb-graph-token.json
