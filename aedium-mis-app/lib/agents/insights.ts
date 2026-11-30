@@ -10,6 +10,9 @@ import type { Dash } from "../data";
 import { inr, monthLabel } from "../format";
 import { serviceDb, sha256 } from "./keys";
 import { RULES } from "./agents";
+import type { Role } from "../rbac";
+import { AREAS_FOR } from "../brief-scope";
+export type { BriefSection } from "../brief-scope";
 
 export type Tab = "brief" | "cash" | "agents" | "ask" | "studios" | "connect";
 export type Finding = {
@@ -84,7 +87,7 @@ export function findings(d: Dash): Finding[] {
       metrics: { top_studio: top.studio, top_tcv: top.tcv, studios: d.studios.length, top_revenue_month: top.revenue },
       action: { label: "Open studios", tab: "studios" } });
   }
-  f.push({ id: "payroll_gap", area: "data", severity: 2,
+  f.push({ id: "payroll_gap", area: "studios", severity: 2,
     fact: `No studio payroll or timesheet data is loaded, so studio multipliers cannot be computed; ${d.staffCount} staff are listed in the tracker.`,
     metrics: { staff_listed: d.staffCount, payroll_loaded: 0 },
     action: { label: "Open studios", tab: "studios" } });
@@ -97,6 +100,9 @@ export function findings(d: Dash): Finding[] {
   }
   return f.sort((a, b) => b.severity - a.severity);
 }
+
+// What each role's brief covers lives in ../brief-scope (shared with the browser).
+export const forRole = (fs: Finding[], role: Role) => fs.filter((f) => AREAS_FOR[role].includes(f.area));
 
 // ---------- LLM narrative ----------
 const Narrative = z.object({
@@ -130,10 +136,11 @@ export function ruleNarrative(fs: Finding[]): NarrativeT {
 
 const MODEL = process.env.INSIGHTS_MODEL || process.env.ASK_MODEL || "claude-opus-5-5";
 
-export async function narrate(fs: Finding[], studio: string | null): Promise<{ narrative: NarrativeT; source: "llm" | "rules"; generated_at: string | null; note?: string }> {
+export async function narrate(fs: Finding[], studio: string | null, role: Role = "admin"): Promise<{ narrative: NarrativeT; source: "llm" | "rules"; generated_at: string | null; note?: string }> {
   const rules = ruleNarrative(fs);
+  if (!fs.length) return { narrative: rules, source: "rules", generated_at: null, note: "Nothing in this role's brief areas." };
   if (!process.env.ANTHROPIC_API_KEY) return { narrative: rules, source: "rules", generated_at: null, note: "No ANTHROPIC_API_KEY: showing rule text." };
-  const hash = await sha256(JSON.stringify({ studio, fs: fs.map(({ id, metrics, severity }) => ({ id, metrics, severity })) }));
+  const hash = await sha256(JSON.stringify({ studio, role: AREAS_FOR[role].join(","), fs: fs.map(({ id, metrics, severity }) => ({ id, metrics, severity })) }));
   const db = serviceDb();
   const cached = await db.from("insights").select("narrative,created_at").eq("findings_hash", hash).maybeSingle();
   if (cached.data) return { narrative: cached.data.narrative as NarrativeT, source: "llm", generated_at: cached.data.created_at };
@@ -143,7 +150,7 @@ export async function narrate(fs: Finding[], studio: string | null): Promise<{ n
     const res = await client.messages.parse({
       model: MODEL, max_tokens: 4000, output_config: { effort: "low", format: zodOutputFormat(Narrative) },
       system: `You write the narrative text for Aedium Design's MIS dashboard. You receive findings computed by rules from the master tracker and Zoho Books. Write only from those findings: every number you use must appear in a finding's fact or metrics. Do not add advice the findings do not support.\n${RULES}\nPlain sentences, no markdown.`,
-      messages: [{ role: "user", content: `Studio filter: ${studio ?? "all studios"}.\nFindings, highest severity first (JSON):\n${JSON.stringify(fs)}` }],
+      messages: [{ role: "user", content: `Studio filter: ${studio ?? "all studios"}. Reader: ${role === "project_manager" ? "the studio's project director" : role === "ceo" ? "the CEO" : role === "finance" ? "Finance" : "Planning & MIS"}.\nFindings, highest severity first (JSON):\n${JSON.stringify(fs)}` }],
     });
     const out = res.parsed_output;
     if (!out || res.stop_reason === "refusal") return { narrative: rules, source: "rules", generated_at: null, note: "The model returned no usable text." };

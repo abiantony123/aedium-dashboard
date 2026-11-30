@@ -107,7 +107,27 @@ export async function loadDashboard(sb: SupabaseClient, studio?: string | null, 
   if (project) scoped = filterProject(scoped, project);
   if (studio) scoped = filterStudio(scoped, studio);
   if (stageId) scoped = filterStage(scoped, stageId);
-  return { ...build(scoped, range ?? null), studio: studio ?? null, allStudios, client: client ?? null, project: project ?? null, stage: stageId ?? null, clients };
+  const built = build(scoped, range ?? null);
+  // Billing trend for the brief: 12 months ending the report month, per studio and firm-wide. Uses the client and
+  // project filters but not the studio filter, so a studio can be compared with the rest of the firm.
+  let base = raw;
+  if (client) base = filterClient(base, client);
+  if (project) base = filterProject(base, project);
+  const [ry, rm] = built.reportMonth.split("-").map(Number);
+  const months = Array.from({ length: 12 }, (_, i) => { const dt = new Date(Date.UTC(ry, rm - 12 + i, 1)); return dt.toISOString().slice(0, 7); });
+  const idx = new Map(months.map((m, i) => [m, i]));
+  const firm = months.map(() => 0);
+  const byStudioMap = new Map<string, number[]>();
+  for (const s of base.stages) {
+    const i = s.billed_on ? idx.get(s.billed_on.slice(0, 7)) : undefined;
+    if (i == null || isSummaryRow(s)) continue;
+    const fee = Number(s.fee) || 0;
+    firm[i] += fee;
+    const k = s.studio ?? "Unassigned";
+    const arr = byStudioMap.get(k) ?? months.map(() => 0); arr[i] += fee; byStudioMap.set(k, arr);
+  }
+  const trend: Trend = { months, firm, byStudio: [...byStudioMap.entries()].map(([studio, values]) => ({ studio, values })).sort((a, b) => b.values.reduce((x, y) => x + y, 0) - a.values.reduce((x, y) => x + y, 0)) };
+  return { ...built, studio: studio ?? null, allStudios, client: client ?? null, project: project ?? null, stage: stageId ?? null, clients, trend };
 }
 
 // One client's slice. Zoho rows follow the project number on their sales order, invoice reference, or customer name.
@@ -199,6 +219,7 @@ export type ClientProjectNode = {
   validity: string | null; start_date: string | null; end_date: string | null;
   contract: number; billed: number; yetToBill: number; studios: ClientStudioNode[];
 };
+export type Trend = { months: string[]; firm: number[] | null; byStudio: { studio: string; values: number[] }[] };
 export type ClientNode = {
   client: string; contract: number; billed: number; yetToBill: number; lines: number;
   projects: ClientProjectNode[];

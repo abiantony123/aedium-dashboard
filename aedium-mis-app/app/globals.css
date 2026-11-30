@@ -81,8 +81,8 @@ h2{font-size:21px;font-weight:400;margin:0;letter-spacing:-.005em}
 
 /* ---------- A · Brief ---------- */
 .a-kpis{display:flex;gap:37px;margin-top:30px}
-.a-row1{display:grid;grid-template-columns:579fr 320fr 319fr;gap:21px;margin-top:26px}
-.a-row2{display:grid;grid-template-columns:836fr 403fr;gap:22px;margin-top:24px}
+.a-row1{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(300px,1fr);gap:21px;margin-top:26px}
+.a-row2{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(300px,1fr);gap:21px;margin-top:21px}
 .brief{background:var(--blue);color:#fff;border-radius:26px;padding:28px 28px 28px}
 .brief .eyebrow{color:#fff;font-size:12px;letter-spacing:.13em}
 .brief .lead{font-size:25px;line-height:1.37;margin:22px 0 0;letter-spacing:-.005em}

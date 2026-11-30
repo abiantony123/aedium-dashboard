@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { dataClient } from "@/lib/supabase/server";
 import { loadDashboard } from "@/lib/data";
 import { listKeys, recentRuns, type KeyInfo } from "@/lib/agents/keys";
-import { findings, ruleNarrative } from "@/lib/agents/insights";
+import { findings, ruleNarrative, forRole } from "@/lib/agents/insights";
+import { SECTIONS_FOR } from "@/lib/brief-scope";
 import { canSee, tabsFor } from "@/lib/rbac";
 import { fyPlan, escalations, projection } from "@/lib/plan";
 import { financeQueue, notificationsFor } from "@/lib/finance";
@@ -56,7 +57,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       see("cash") ? safe(leakage(sb, studio, user.email, range), null, errors, "Leakage") : null,
     ]);
     const setupError = errors.length ? `Some sections need the latest SQL migrations (supabase/migrations): ${errors.join(" · ")}` : null;
-    const fs = findings(data);
+    const fs = forRole(findings(data), user.role);   // each role's brief covers only its own areas
     const ruleText = ruleNarrative(fs);
     if (!see("cash") && !see("finance")) {
       data.open = []; data.openAll = []; data.old = []; data.pipeline = []; data.openStages = []; data.payments = [];
@@ -65,6 +66,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       data.queues = { collections: [], invoice_trigger: [], contract_watch: [] };
       data.agents = { collection: null, contractWatch: null, invoiceTrigger: null, notifiedCount: 0, oldestNotifiedDays: 0 };
     }
+    // A project director sees only their own studio's billing trend, never firm-wide figures.
+    if (!SECTIONS_FOR[user.role].includes("billing")) data.trend = { ...data.trend, firm: null, byStudio: [] };
+    else if (user.role === "project_manager") data.trend = { ...data.trend, firm: null, byStudio: data.trend.byStudio.filter((x) => x.studio === user.studio) };
     if (!see("brief")) {
       data.kpi = { contract: 0, billedTotal: 0, yetToBill: 0, designYtb: 0, billedMonth: 0, billedPrevMonth: 0, collectedMonth: 0, outstanding: 0, late: 0, openCount: 0, activeLines: data.kpi.activeLines };
     }

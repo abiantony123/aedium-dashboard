@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { Dash, ClientNode, ClientStageNode } from "@/lib/data";
+import type { Dash, ClientNode, ClientStageNode, Trend } from "@/lib/data";
 import { inr, monthLabel, shortMonth, niceDate, timeOf, greeting } from "@/lib/format";
 import { markStage, decide, signOut, getDraft, getEscalationDraft, runComplianceDecision } from "./actions";
 import type { ComplianceItem, EmailCitation } from "@/lib/compliance";
@@ -21,6 +21,10 @@ import Documents from "./documents";
 import ForecastView from "./forecastview";
 import LeakageView from "./leakageview";
 import CashWorkspace, { CASH_TABS } from "./cashview";
+import BriefCard from "./briefcard";
+import { SECTIONS_FOR } from "@/lib/brief-scope";
+import LateCard from "./latecard";
+import TrendCard from "./trendcard";
 import DateRange from "./daterange";
 import type { Range } from "@/lib/period";
 import type { inbox as inboxFn } from "@/lib/inbox";
@@ -56,7 +60,7 @@ const shortDay = (iso: string | null) => iso ? new Date(`${iso.slice(0, 10)}T00:
 
 type Draft = { to: string; subject: string; body: string };
 type Props = {
-  data: Dash & { studio: string | null; allStudios: string[]; client: string | null; project: string | null; stage: number | null; clients: ClientNode[] }; email: string; role: Role; roleStudio: string | null; tabs: TabName[];
+  data: Dash & { studio: string | null; allStudios: string[]; client: string | null; project: string | null; stage: number | null; clients: ClientNode[]; trend: Trend }; email: string; role: Role; roleStudio: string | null; tabs: TabName[];
   origin: string; keys: KeyInfo[]; runs: Run[]; setupError: string | null; findings: Finding[]; ruleText: NarrativeT;
   plan: Awaited<ReturnType<typeof fyPlan>> | null; escalations: Awaited<ReturnType<typeof escalations>>; projection: Awaited<ReturnType<typeof projection>> | null; month: string;
   financeQueue: Awaited<ReturnType<typeof financeQueue>>; pos: Awaited<ReturnType<typeof listPos>>;
@@ -585,7 +589,6 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
 
   const k = d.kpi;
   const ck = cashView.kpi;
-  const latePct = k.outstanding ? Math.round((k.late / k.outstanding) * 100) : 0;
   const top3 = d.studios.slice(0, 3);
   const tcvTotal = d.studios.reduce((s, x) => s + x.tcv, 0) || 1;
   const simMult = Number(((simUtil / 78) * ((d.staffCount || 90) / Math.max(1, simStaff)) * (1 + (30 - simDays) * 0.008) * 2.65).toFixed(2));
@@ -652,19 +655,8 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
         </div>
         <div className="a-row1">
           <section className="brief">
-            <div className="eyebrow">{ins.source === "llm" ? "AI brief" : "Brief"} · {findings.length} rule findings · {ins.loading ? "writing…" : ins.source === "llm" ? `written ${ins.generated_at ? timeOf(ins.generated_at) : ""}` : "rule text"}</div>
-            <div className={`swap${ins.loading ? " loading" : ""}`} key={ins.source}>
-              <p className="lead">{text.brief_lead}</p>
-              <p className="body">{text.brief_body}</p>
-            </div>
-            <div className="chips"><a className="pill" href="#cash">Zoho Books ageing</a><a className="pill" href="#studios">Master tracker</a><a className="pill" href="#agents">Stage log</a></div>
-            <div className="chips" style={{ marginTop: 12 }}><a className="pill solid" href="#ask">Ask a follow-up</a></div>
-          </section>
-          <section className="card late">
-            <h2>Late receivables</h2>
-            <div className="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="var(--raised)" strokeWidth="10" /><circle cx="50" cy="50" r="42" fill="none" stroke="#D6336C" strokeWidth="10" strokeLinecap="round" pathLength={100} strokeDasharray={`${latePct} 100`} /></svg><b>{latePct}%</b></div>
-            <div className="amt num">{inr(k.late)} <small>late of {inr(k.outstanding)}</small></div>
-            <div className="src">{plural(k.openCount, "open invoice")} · Zoho Books{d.zohoIsSample ? " (sample)" : ""}</div>
+            <div className="eyebrow">Brief · {role === "project_manager" && roleStudio ? `${roleStudio} studio` : role === "finance" ? "Finance view · all studios" : d.studio ? `${d.studio} studio` : "all studios"} · {findings.length} rule findings</div>
+            <BriefCard d={d} loading={pending} sections={SECTIONS_FOR[role]} />
           </section>
           <section className="card since">
             <h2>{d.period.custom ? "In this period" : "Since yesterday"}</h2>
@@ -673,7 +665,17 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
                 const si = d.sinceItems;
                 const win = d.period.custom ? d.period.label : "since yesterday";
                 const uninvTotal = d.queues.invoice_trigger.reduce((a, s) => a + (s.fee ?? 0), 0);
+                // POs raised: purchase orders staged in the window (any status), by IST date like the rest of this card.
+                const istDay = (t: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(t));
+                const yday = istDay(new Date(Date.now() - 86400000).toISOString());
+                const poWin = pos.filter((p) => p.created_at && (d.period.custom ? istDay(p.created_at) >= d.period.from && istDay(p.created_at) <= d.period.to : istDay(p.created_at) >= yday));
+                const poTotal = poWin.reduce((a, p) => a + (Number(p.total_value) || 0), 0);
+                const lastPo = pos.map((p) => p.created_at).filter(Boolean).sort().at(-1) ?? null;
+                const poStatus: Record<string, string> = { pending_review: "awaiting review", approved: "approved", rejected: "rejected" };
                 return <>
+                  {show("agents") && <SinceRow id="sp-po" label="POs raised" value={`${poWin.length}${poTotal ? ` · ${inr(poTotal)}` : ""}`} count={poWin.length}
+                    title="POs raised" sub={`PO intake · ${win}`} empty={`No new POs ${win}.${lastPo ? ` Last one ${shortDay(lastPo.slice(0, 10))}.` : ""}`}
+                    items={poWin.map((p) => ({ k: String(p.id), main: p.client_name ?? p.po_number, meta: `${p.po_number}${p.version > 1 ? ` v${p.version}` : ""} · ${poStatus[p.status] ?? p.status} · ${shortDay(p.created_at.slice(0, 10))}`, amt: p.total_value ? inr(Number(p.total_value)) : undefined }))} />}
                   <SinceRow id="sp-inv" label="Invoices raised" value={d.since.invoices} count={d.since.invoices}
                     title="Invoices raised" sub={`Zoho Books · ${win}`} empty={`No invoices ${win}. Last one ${shortDay(d.since.last.invoice)}.`}
                     items={si.invoices.map((i) => ({ k: i.number, main: i.project ?? i.number, meta: `${i.number} · ${shortDay(i.date)} · ${i.balance > 0 ? `${inr(i.balance)} open` : "paid"}`, amt: inr(i.total) }))} />
@@ -700,30 +702,17 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
             )}
           </section>
         </div>
-        <div className="a-row2">
-          <section className="card decisions">
-            <div className="dhead"><h2>Three decisions for you</h2><a className="pill" href="#agents">Value at risk</a></div>
-            {/* Picked by rules (severity), worded by the LLM from those findings only. */}
-            <div className={`dgrid swap${ins.loading ? " loading" : ""}`}>
-              {text.decisions.map((x) => {
-                const f = findings.find((y) => y.id === x.finding_id);
-                const tone = { receivables: "t-pink", billing: "t-blue", contracts: "t-blue", workflow: "t-green", data: "t-amber", studios: "t-grey" }[f?.area ?? "data"];
-                return (
-                  <article className="dcard" key={x.finding_id}><div className="dmeta"><span className={`tag ${tone}`}>{x.tag}</span><span>{x.meta}</span></div>
-                    <h3>{x.title}</h3><p>{x.body}</p><a className="pill solid" href={`#${f?.action.tab ?? "brief"}`}>{f?.action.label ?? "Open"}</a></article>
-                );
-              })}
-            </div>
-          </section>
-          <section className="card conf">
-            <h2>Data confidence</h2>
-            <div className="sub">The brief states only what these sources support.</div>
-            <div className="crow"><span>Zoho Books ageing</span><span className={`tag ${d.zohoIsSample ? "t-amber" : "t-green"}`}>{d.zohoIsSample ? "Sample data" : "Live"}</span></div>
-            <div className="crow"><span>Billing stages vs master summary</span><span className={`tag ${d.mismatches ? "t-amber" : "t-green"}`}>{d.mismatches ? `Mismatch · ${d.mismatches}` : "Match"}</span></div>
-            <div className="crow"><span>Team multiplier revenue</span><span className="tag t-amber">Not populated</span></div>
-            <div className="crow"><span>Tracker data checks</span><span className={`tag ${d.lastRun?.issues?.length ? "t-amber" : "t-green"}`}>{d.lastRun ? `${d.lastRun.issues?.length ?? 0} flagged` : "Not imported"}</span></div>
-          </section>
-        </div>
+        {SECTIONS_FOR[role].includes("billing") && <div className="a-row2 one">
+          {/* Decisions: picked by rules (severity), worded by the LLM from those findings only. */}
+          <TrendCard trend={d.trend} studio={d.studio} decisions={text.decisions.map((x) => {
+            const f = findings.find((y) => y.id === x.finding_id);
+            const tone = { receivables: "t-pink", billing: "t-blue", contracts: "t-blue", workflow: "t-green", data: "t-amber", studios: "t-grey" }[f?.area ?? "data"] ?? "t-grey";
+            return { key: x.finding_id, tag: x.tag, tone, meta: x.meta, title: x.title, body: x.body, href: `#${f?.action.tab ?? "brief"}`, action: f?.action.label ?? "Open" };
+          })} />
+        </div>}
+        {SECTIONS_FOR[role].includes("cash") && <div className="a-row3">
+          <LateCard open={d.open} sample={d.zohoIsSample} />
+        </div>}
       </main>
 
       {/* ================= CASH ================= */}
