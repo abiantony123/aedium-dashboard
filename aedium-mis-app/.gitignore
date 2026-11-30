@@ -10,3 +10,6 @@ next-env.d.ts
 # the tracker holds real client data: never commit workbooks
 *.xlsx
 *.xls
+
+# OneDrive sync log (scripts/schedule-kb-sync.ps1)
+kb-sync.log

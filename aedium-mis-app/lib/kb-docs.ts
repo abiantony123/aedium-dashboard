@@ -23,10 +23,10 @@ export const isPdf = (b: Buffer) => b.subarray(0, 5).toString("latin1") === "%PD
 
 export type PoDoc = {
   po_id: number; po_number: string; version: number; kind: string; client_name: string | null; project_number: string | null;
-  approved_at: string | null; file_name: string | null; has_pdf: boolean; kb_status: string | null; pages: number | null; chunks: number | null; error: string | null; document_id: number | null;
+  approved_at: string | null; file_name: string | null; from_onedrive: boolean; has_pdf: boolean; kb_status: string | null; pages: number | null; chunks: number | null; error: string | null; document_id: number | null;
 };
 export type LegalDoc = {
-  id: number; title: string; doc_type: string | null; departments: string[]; project_number: string | null; client_name: string | null;
+  id: number; source: string; source_ref: string; title: string; doc_type: string | null; departments: string[]; project_number: string | null; client_name: string | null;
   sensitivity: string; status: string; error: string | null; pages: number | null; chunks: number | null; created_at: string; file_name: string | null;
 };
 
@@ -57,18 +57,19 @@ export async function library(sb: Db, actor: Actor) {
     pos = rows.map((r) => {
       const f = fileBy.get(r.id), k = kbBy.get(r.id);
       return { po_id: r.id, po_number: r.po_number, version: r.version, kind: r.kind, client_name: r.client_name, project_number: r.project_number, approved_at: r.reviewed_at,
-        file_name: f?.attachment_name ?? (f ? f.file_path.split("/").pop()! : null), has_pdf: !!f, kb_status: k?.status ?? null, pages: k?.pages ?? null, chunks: k?.chunk_count ?? null, error: k?.error ?? null, document_id: k?.id ?? null };
+        file_name: f?.attachment_name ?? (f ? f.file_path.split("/").pop()! : null), from_onedrive: !!f?.file_path.startsWith("onedrive/"), has_pdf: !!f, kb_status: k?.status ?? null, pages: k?.pages ?? null, chunks: k?.chunk_count ?? null, error: k?.error ?? null, document_id: k?.id ?? null };
     });
   }
   if (seeLegal) {
-    const { data, error } = await sb.from("kb_documents").select("id,title,doc_type,departments,project_number,client_name,sensitivity,status,error,pages,chunk_count,created_at,file_path")
-      .eq("source", "upload").contains("departments", ["legal"]).order("created_at", { ascending: false }).limit(300);
+    const { data, error } = await sb.from("kb_documents").select("id,source,source_ref,title,doc_type,departments,project_number,client_name,sensitivity,status,error,pages,chunk_count,created_at,file_path")
+      .in("source", ["upload", "onedrive"]).contains("departments", ["legal"]).order("created_at", { ascending: false }).limit(300);
     if (error) throw new Error(error.message);
     legal = ((data ?? []) as (Omit<LegalDoc, "chunks" | "file_name"> & { chunk_count: number | null; file_path: string | null })[]).map((d) => ({
-      ...d, chunks: d.chunk_count, file_name: d.file_path ? d.file_path.split("/").pop()!.replace(/^[0-9a-f]{12}-/, "") : null,
+      ...d, chunks: d.chunk_count, file_name: d.source === "onedrive" ? d.source_ref : d.file_path ? d.file_path.split("/").pop()!.replace(/^[0-9a-f]{12}-/, "") : null,
     }));
   }
-  return { pos, legal, seePo, seeLegal, canAttachPo: can(actor.role, "po.stage"), canLegal: can(actor.role, "kb.legal"), departments: depts };
+  const { data: sync } = await sb.from("kb_ingest_runs").select("finished_at,documents,failed,ok,error").eq("source", "onedrive").not("finished_at", "is", null).order("id", { ascending: false }).limit(1).maybeSingle();
+  return { pos, legal, seePo, seeLegal, lastSync: (sync as { finished_at: string; documents: number; failed: number; ok: boolean; error: string | null } | null) ?? null, canAttachPo: can(actor.role, "po.stage"), canLegal: can(actor.role, "kb.legal"), departments: depts };
 }
 
 // Attach the original PDF to one approved PO version, then re-index it so its wording is searchable and the
@@ -82,31 +83,37 @@ export async function attachPoPdf(sb: Db, actor: Actor, poId: number, bytes: Buf
     const { data: l } = await sb.from("po_lines").select("id").eq("po_id", poId).eq("studio", actor.studio).limit(1);
     if (!(l ?? []).length) throw new Error(`You can only attach PDFs to ${actor.studio} POs.`);
   }
-  const name = safeName(fileName);
   const sha = createHash("sha256").update(bytes).digest("hex");
   const path = `attach/${String(po.po_number).replace(/[^\w-]+/g, "_")}-v${po.version}-${sha.slice(0, 12)}.pdf`;
+  return linkPoFile(sb, actor, po as PoHead, bytes, path, safeName(fileName), { source: "upload", message_id: sha });
+}
+
+type PoHead = { id: number; po_number: string; version: number; project_number: string | null };
+// Store a PO version's PDF at `path`, link it through po_inbox (where indexPo finds it) and re-index.
+// Shared by the RAG "Attach PDF" button and the OneDrive folder sync.
+export async function linkPoFile(sb: Db, actor: Actor, po: PoHead, bytes: Buffer, path: string, name: string, origin: { source: "upload" | "folder"; message_id: string }) {
   const up = await sb.storage.from("po-files").upload(path, bytes, { contentType: "application/pdf", upsert: true });
   if (up.error) throw new Error(`Storage: ${up.error.message}`);
   // Prefer the intake row this PO came from (mailbox / assistant), so PO intake keeps one row per PO.
-  const { data: rows } = await sb.from("po_inbox").select("id").eq("po_id", poId).order("id", { ascending: false }).limit(1);
+  const { data: rows } = await sb.from("po_inbox").select("id").eq("po_id", po.id).order("id", { ascending: false }).limit(1);
   const row = (rows ?? [])[0] as { id: number } | undefined;
   const patch = { file_path: path, attachment_name: name, attachment_bytes: bytes.length };
   if (row) {
     const r = await sb.from("po_inbox").update(patch).eq("id", row.id);
     if (r.error) throw new Error(r.error.message);
   } else {
-    const r = await sb.from("po_inbox").upsert({ ...patch, source: "upload", message_id: sha, subject: `Original PDF · ${po.po_number} v${po.version}`, sender: actor.email,
-      received_at: new Date().toISOString(), classification: "po", status: "merged", po_id: poId, matched_project_number: po.project_number, detected_by: who(actor), merged_at: new Date().toISOString() }, { onConflict: "source,message_id" });
+    const r = await sb.from("po_inbox").upsert({ ...patch, ...origin, subject: `Original PDF · ${po.po_number} v${po.version}`, sender: actor.email,
+      received_at: new Date().toISOString(), classification: "po", status: "merged", po_id: po.id, matched_project_number: po.project_number, detected_by: who(actor), merged_at: new Date().toISOString() }, { onConflict: "source,message_id" });
     if (r.error) throw new Error(r.error.message);
   }
-  const res = await indexPo(sb, poId);
-  // A newer version without its own PDF keeps citing this one: re-index the latest version so its passages
+  const res = await indexPo(sb, po.id);
+  // A newer version without its own PDF keeps citing this one: re-index later versions so their passages
   // stay current/non-current correctly (indexPo applies the supersede rule).
   if (res.status === "indexed") {
     const { data: newer } = await sb.from("purchase_orders").select("id").eq("po_number", po.po_number).eq("status", "approved").gt("version", po.version);
     for (const n of (newer ?? []) as { id: number }[]) await indexPo(sb, n.id);
   }
-  return { ...res, po_number: po.po_number as string, version: po.version as number };
+  return { ...res, po_number: po.po_number, version: po.version };
 }
 
 export type LegalMeta = { title: string; doc_type: LegalType; departments: Dept[]; project_number?: string | null; client_name?: string | null; sensitivity: "normal" | "confidential" };
@@ -147,7 +154,9 @@ export async function addLegalDoc(sb: Db, actor: Actor, meta: LegalMeta, bytes: 
 export async function removeLegalDoc(sb: Db, actor: Actor, id: number) {
   assertCan(actor.role, "kb.legal");
   const { data: d } = await sb.from("kb_documents").select("id,source,file_path").eq("id", id).single();
-  if (!d || d.source !== "upload") throw new Error("Document not found.");
+  if (!d) throw new Error("Document not found.");
+  if (d.source === "onedrive") throw new Error("This file comes from OneDrive: delete it from the OneDrive Legal folder and the next sync removes it.");
+  if (d.source !== "upload") throw new Error("Document not found.");
   const r = await sb.from("kb_documents").delete().eq("id", id);
   if (r.error) throw new Error(r.error.message);
   if (d.file_path) await sb.storage.from(KB_BUCKET).remove([d.file_path as string]);

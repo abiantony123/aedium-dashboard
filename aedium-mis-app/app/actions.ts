@@ -195,7 +195,7 @@ export async function kbSourceUrl(documentId: number) {
     const allowed: string[] = departmentsFor(actor.role);
     if (!doc || doc.sensitivity === "nda" || !(doc.departments as string[]).some((d) => allowed.includes(d))) return { ok: false as const, message: "You cannot open this document." };
     if (doc.file_path) {
-      const { data, error } = await sb.storage.from(doc.source === "upload" ? KB_BUCKET : "po-files").createSignedUrl(doc.file_path, 300);
+      const { data, error } = await sb.storage.from(doc.source === "po" ? "po-files" : KB_BUCKET).createSignedUrl(doc.file_path, 300);
       if (error) throw new Error(error.message);
       return { ok: true as const, url: data.signedUrl };
     }

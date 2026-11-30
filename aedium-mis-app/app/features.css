@@ -564,3 +564,8 @@ h3{font-size:18px;font-weight:400;margin:0}
   .kd-row .pill{margin-left:0;width:100%}
 }
 .cp-srck{font-style:normal;font-size:11.5px;color:var(--muted);padding-left:7px;border-left:1px solid var(--raised)}
+.kd-sync{font-size:13.5px;color:var(--muted);padding:10px 16px;border-radius:14px;border:1px solid var(--raised);background:var(--surface)}
+.kd-sync b{color:var(--fg);font-weight:600}
+.kd-sync.warn{border-color:color-mix(in srgb,var(--amber) 45%,var(--raised))}
+.kd-sync ul{margin:6px 0 0;padding-left:18px}
+.kd-sync li{overflow-wrap:anywhere}

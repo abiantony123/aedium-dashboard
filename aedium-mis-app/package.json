@@ -12,7 +12,8 @@
     "inspect": "tsx scripts/inspect-tracker.ts",
     "e2e": "tsx scripts/e2e.ts",
     "typecheck": "tsc --noEmit -p .",
-    "load-pos": "tsx scripts/load-pos.ts"
+    "load-pos": "tsx scripts/load-pos.ts",
+    "kb-sync": "tsx scripts/kb-onedrive-sync.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.3.0",

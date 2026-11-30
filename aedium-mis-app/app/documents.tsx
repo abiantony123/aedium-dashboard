@@ -54,6 +54,7 @@ export default function Documents({ active, toast }: { active: boolean; toast: (
           </div>
         )}
       </div>
+      {lib.lastSync && <SyncLine s={lib.lastSync} />}
       {folder === "po" && lib.seePo && <PoFolder rows={lib.pos} missing={missing} canAttach={lib.canAttachPo} open={open} reload={load} toast={toast} />}
       {folder === "legal" && lib.seeLegal && <LegalFolder rows={lib.legal} canEdit={lib.canLegal} open={open} reload={load} toast={toast} />}
     </div>
@@ -89,7 +90,7 @@ function PoFolder({ rows, missing, canAttach, open, reload, toast }: { rows: PoD
   return (
     <section className="card kd-card">
       <div className="kd-top">
-        <p className="kd-note">Approved POs are indexed automatically on approval. POs staged from email have no PDF until you attach the original, then Ask cites its pages and the source chip downloads it.{missing ? <> <b>{missing} without a PDF.</b></> : null}</p>
+        <p className="kd-note">Approved POs are indexed automatically on approval. POs staged from email have no PDF until the original is in the OneDrive PO folder (named with the PO number, plus v2 for an amendment) or attached here.{missing ? <> <b>{missing} without a PDF.</b></> : null}</p>
         <div className="kd-tools">
           <input className="kd-search" type="search" placeholder="Search PO, client, project" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search POs" />
           <label className="kd-check"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Without PDF</label>
@@ -105,7 +106,7 @@ function PoFolder({ rows, missing, canAttach, open, reload, toast }: { rows: PoD
                 <b>{r.client_name ?? "Client"} · {r.po_number} <span className="kd-v">v{r.version}</span> <span className="kd-tag">{KIND[r.kind] ?? r.kind}</span></b>
                 <small>
                   {r.project_number ?? "No project number"}{r.approved_at ? ` · approved ${niceDate(r.approved_at)}` : ""} · {" "}
-                  {r.has_pdf ? <span className="t-green">{r.file_name}{r.pages ? ` · ${r.pages} pages` : ""}</span> : <span className="t-amber">No PDF · Ask cites the PO record only</span>}
+                  {r.has_pdf ? <span className="t-green">{r.from_onedrive ? "OneDrive · " : ""}{r.file_name}{r.pages ? ` · ${r.pages} pages` : ""}</span> : <span className="t-amber">No PDF · Ask cites the PO record only</span>}
                   {r.kb_status === "failed" && <span className="t-pink"> · not searchable: {r.error}</span>}
                 </small>
               </div>
@@ -170,7 +171,7 @@ function LegalFolder({ rows, canEdit, open, reload, toast }: { rows: LegalDoc[];
       {canEdit && (
         <section className="card kd-card kd-form" aria-label="Add a Legal document">
           <h2>Add a Legal document</h2>
-          <p className="kd-note">PDF up to 20 MB, stored privately. Searchable in Ask by admin and leadership (Legal mode). Share with Finance or Project only when they should see it too.</p>
+          <p className="kd-note">Best: save the PDF in the OneDrive Legal folder and the sync adds it. Or upload here (PDF up to 20 MB, stored privately). Searchable in Ask by admin and leadership (Legal mode).</p>
           <div className={`f1-drop${over ? " over" : ""}${file ? " has" : ""}`} role="button" tabIndex={0}
             onClick={() => input.current?.click()} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.current?.click(); } }}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
@@ -214,14 +215,14 @@ function LegalFolder({ rows, canEdit, open, reload, toast }: { rows: LegalDoc[];
                 <div className="kd-main">
                   <b>{r.title} <span className="kd-tag">{typeLabel(r.doc_type)}</span>{r.sensitivity === "confidential" && <span className="kd-tag warn">Confidential</span>}</b>
                   <small>
-                    {r.departments.map(deptLabel).join(" + ")}{r.project_number ? ` · ${r.project_number}` : ""}{r.client_name ? ` · ${r.client_name}` : ""} · added {niceDate(r.created_at)} · {" "}
+                    {r.source === "onedrive" ? `OneDrive · ${r.source_ref} · ` : ""}{r.departments.map(deptLabel).join(" + ")}{r.project_number ? ` · ${r.project_number}` : ""}{r.client_name ? ` · ${r.client_name}` : ""} · added {niceDate(r.created_at)} · {" "}
                     {r.status === "indexed" ? <span className="t-green">{r.pages} pages · {r.chunks} passages</span> : <span className="t-pink">{r.status === "failed" ? `Not read: ${r.error}` : "Reading…"}</span>}
                   </small>
                 </div>
                 <div className="kd-act">
                   <button type="button" className="pill sm" onClick={() => open(r.id)}>Open</button>
                   {canEdit && r.status !== "indexed" && <button type="button" className="pill sm" disabled={working === r.id} onClick={() => act(r.id, kbReindexLegal)}>Read again</button>}
-                  {canEdit && (confirm === r.id
+                  {canEdit && r.source !== "onedrive" && (confirm === r.id
                     ? <><button type="button" className="pill sm pink" disabled={working === r.id} onClick={() => act(r.id, kbRemoveLegal)}>Confirm remove</button><button type="button" className="pill sm" onClick={() => setConfirm(null)}>Keep</button></>
                     : <button type="button" className="pill sm" onClick={() => setConfirm(r.id)}>Remove</button>)}
                 </div>
@@ -230,6 +231,18 @@ function LegalFolder({ rows, canEdit, open, reload, toast }: { rows: LegalDoc[];
           </ul>
         ) : <div className="empty">No Legal documents yet.{canEdit ? " Add the first one above." : ""}</div>}
       </section>
+    </div>
+  );
+}
+
+// Last OneDrive folder sync (npm run kb-sync), with files that could not be matched to a PO.
+function SyncLine({ s }: { s: { finished_at: string; documents: number; failed: number; ok: boolean; error: string | null } }) {
+  const issues = (s.error ?? "").split(" | ").filter(Boolean);
+  const at = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(s.finished_at));
+  return (
+    <div className={`kd-sync${issues.length ? " warn" : ""}`} role="status">
+      <b>OneDrive sync</b> · last run {at} · {s.documents} change{s.documents === 1 ? "" : "s"}{issues.length ? ` · ${issues.length} need${issues.length === 1 ? "s" : ""} attention` : " · all files matched"}
+      {!!issues.length && <ul>{issues.slice(0, 6).map((x) => <li key={x}>{x}</li>)}</ul>}
     </div>
   );
 }
