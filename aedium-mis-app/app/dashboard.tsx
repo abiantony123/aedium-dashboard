@@ -20,6 +20,7 @@ import PoInbox, { PoActivity } from "./poinbox";
 import Documents from "./documents";
 import ForecastView from "./forecastview";
 import LeakageView from "./leakageview";
+import CashWorkspace, { CASH_TABS } from "./cashview";
 import DateRange from "./daterange";
 import type { Range } from "@/lib/period";
 import type { inbox as inboxFn } from "@/lib/inbox";
@@ -65,7 +66,7 @@ type Props = {
 };
 // Sub-pages per tab (hash #tab/sub); the first is the default.
 const SUBS: Partial<Record<Tab, [string, string][]>> = {
-  cash: [["pipeline", "Pipeline"], ["leakage", "Leakage"]],
+  cash: CASH_TABS,
   plan: [["outlook", "Outlook"], ["forecast", "Forecast"], ["projection", "Monthly projection"]],
   agents: [["approvals", "Approvals"], ["po-intake", "PO intake"], ["activity", "Activity"]],
 };
@@ -94,7 +95,6 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
   const [tab, setTab] = useState<Tab>("brief");
   const [nameFilter, setNameFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [timelineMode, setTimelineMode] = useState<"milestones" | "calendar">("milestones");
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<string>("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -630,11 +630,11 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
         </div>
       </header>
 
-      {SUBS[tab] && <nav className="subtabs" aria-label="Sub-pages">
+      {SUBS[tab] && tab !== "cash" && <nav className="subtabs" aria-label="Sub-pages">
         {SUBS[tab]!.map(([kk, label], i) => <a key={kk} href={i ? `#${tab}/${kk}` : `#${tab}`} aria-current={sub === kk ? "page" : undefined}>{label}
           {tab === "agents" && kk === "approvals" && <i className="cnt">{[d.agents.collection, d.agents.invoiceTrigger, d.agents.contractWatch].filter(Boolean).length}</i>}
           {tab === "agents" && kk === "po-intake" && box && box.kpi.ready + box.kpi.held > 0 && <i className="cnt pink">{box.kpi.ready + box.kpi.held}</i>}
-          {tab === "cash" && kk === "leakage" && <i className="cnt pink">new</i>}</a>)}
+          </a>)}
       </nav>}
       {setupError && tab !== "connect" && <div className="banner">{setupError}</div>}
       {/* ================= BRIEF ================= */}
@@ -727,15 +727,15 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
       </main>
 
       {/* ================= CASH ================= */}
-      {show("cash") && <main className="screen hero" hidden={tab !== "cash" || sub !== "leakage"}>
-        <LeakageView l={leak} role={role} roleStudio={roleStudio} studio={d.studio} run={run} pending={pending} rangeSlot={leakPicker} rangeLabel={ranged ? d.period.label : null} />
-      </main>}
-      <main className="screen hero" hidden={tab !== "cash" || sub === "leakage" || !show("cash")}>
-        <div className="page-top">
-          <div className="eyebrow">Stage-to-cash · {d.period.label}</div>
-          {rangePicker}
-        </div>
-        {filterChips}
+      {show("cash") && <main className="screen hero" hidden={tab !== "cash"}>
+        <CashWorkspace
+          sub={sub} d={d} kpi={ck} pipeline={cashView.pipeline} open={cashView.open} lastPay={cashView.lastPay}
+          clients={matchedClients} role={role} pending={pending} run={run} mark={(s) => markStage(s)}
+          onDraft={(n) => openDraft("collections", n)} onPickClient={setClient}
+          leakCount={leak ? leak.kpi.open : null} leakTop={leak?.owners[0] ? { owner: leak.owners[0].owner, amount: leak.owners[0].amount } : null}
+          aiNote={text.collections_note} rangePicker={rangePicker} filterChips={filterChips}
+          filtersActive={!!(q || d.client || d.project || (d.studio && !(role === "project_manager" && roleStudio)) || d.stage != null)}
+          filters={
         <div className={`b-head cash-bar${pending ? " busy" : ""}`}>
           <div className="acts">
             <div className="search-wrap" ref={searchWrapRef}>
@@ -776,7 +776,7 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
                     className="search-foot"
                     onClick={() => {
                       setSearchOpen(false);
-                      if (matchedClients.length > 0) document.querySelector(".ctree")?.scrollIntoView({ behavior: "smooth" });
+                      if (matchedClients.length > 0) { location.hash = "cash/projects"; setTimeout(() => document.querySelector(".ctree")?.scrollIntoView({ behavior: "smooth" }), 300); }
                       else setNameFilter("");
                     }}
                   >
@@ -793,185 +793,9 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
             {stageOptions.length > 0 && stagePick}
           </div>
         </div>
-        <div className="b-kpis num">
-          <div><label>{d.stage ? "Milestone value" : q ? "Matching value" : d.studio ? "Studio value" : d.project ? "Project value" : "Contract value"}</label><div className="kpill">{inr(ck.contract)}</div></div>
-          <div><label>Billed to date{ck.contract ? ` · ${Math.round((ck.billedTotal / ck.contract) * 100)}%` : ""}</label><div className="kpill light">{inr(ck.billedTotal)}</div></div>
-          <div><label>Yet to bill</label><div className="kpill">{inr(ck.yetToBill)}</div></div>
-          <div><label>{d.period.custom ? "Outstanding · raised in period" : "Outstanding"}</label><div className="kpill pink">{inr(ck.outstanding)}</div></div>
-          <div><label>{d.period.custom ? "Collected in period" : `Collected (${month.split(" ")[0]})`}</label><div className="kpill stripe">{inr(ck.collectedMonth)}</div></div>
-        </div>
-        <div className="stages">
-          {cashView.pipeline.map((p, i) => (
-            <section key={p.status} className="card stage">
-              <div className="shead"><span>{["STAGE COMPLETE", "CLIENT APPROVED", "FINANCE NOTIFIED"][i]}{d.period.custom && <em className="live" title="Work waiting now, whatever the date range">Live</em>}</span><i className="step">{i + 1}</i></div>
-              <div className="n num">{p.count}</div>
-              <div className="what">{["Marked by studio directors", "Sign-off captured", "Invoice pending"][i]}{p.count ? ` · ${inr(p.value)}` : ""}</div>
-              {p.items.length ? (
-                <div className="slist">
-                  {p.items.map((item) => (
-                    <div key={item.id} className="sbox">
-                      <b>{item.label} · {shorten(item.stage)}</b>
-                      <div className="v">{inr(item.fee)} · {item.studio ?? "—"} · {item.project_number}</div>
-                      <div className="s">{i === 0 ? "Awaiting client approval" : i === 1 ? `Approved ${ago(item.last_event_at, d.today)}` : `Waiting ${ago(item.last_event_at, d.today, true)}`}</div>
-                      {i < 2 && can(role, i === 0 ? "stage.approve" : "stage.notify_finance") && <button className="pill" style={{ height: 34, marginTop: 10, fontSize: 13.5 }} disabled={pending}
-                        onClick={() => run(markStage({ project_number: item.project_number, studio: item.studio, seq: item.seq, event: i === 0 ? "client_approved" : "finance_notified" }))}>{i === 0 ? "Record approval" : "Send to Finance"}</button>}
-                    </div>
-                  ))}
-                </div>
-              ) : <div className="sbox"><b>Nothing here</b><div className="v">{i === 0 ? "Mark stages complete in the client list below" : "Waiting on the step before"}</div></div>}
-            </section>
-          ))}
-          <section className="card stage hot">
-            <div className="shead"><span>INVOICED, UNPAID</span><i className="step">4</i></div>
-            <div className="n num">{inr(ck.outstanding)}</div>
-            <div className="what">{ck.openCount} open · {inr(ck.late)} late</div>
-            {[...cashView.open].sort((a, b) => b.balance - a.balance || b.days_overdue - a.days_overdue).slice(0, 2).map((i) => (
-              <div key={i.invoice_id} className="sbox"><b>{i.invoice_number} · {inr(i.balance)}</b><div className="v">{i.project_name ?? i.customer_name}</div><div className="s">{i.days_overdue ? `${i.days_overdue} days overdue` : `Due ${niceDate(i.due_date)}`}</div></div>
-            ))}
-          </section>
-          <section className="card stage">
-            <div className="shead"><span>COLLECTED</span><i className="step">5</i></div>
-            <div className="n num">{inr(ck.collectedMonth)}</div>
-            <div className="what">Net of TDS · {d.period.label}</div>
-            {cashView.lastPay ? <div className="sbox"><b>{cashView.lastPay.payment_number} · {cashView.lastPay.project ?? "receipt"}</b><div className="v">{inr(cashView.lastPay.amount)} · {inr(cashView.lastPay.tax_amount_withheld)} TDS</div><div className="s">Matched in Zoho Books</div></div>
-              : <div className="sbox"><b>No receipts in {d.period.label}</b><div className="v">Zoho Books{d.zohoIsSample ? " sample data" : ""}</div></div>}
-          </section>
-        </div>
-        <div className="b-bottom">
-          <section className="card timeline">
-            <div className="tl-head">
-              <div>
-                <h2>Project cash timeline</h2>
-                <div className="legend" style={{ marginTop: 6 }}>
-                  <span><i style={{ background: "var(--green)" }} />Billed</span>
-                  <span><i style={{ background: "var(--amber)" }} />Stage / Approved</span>
-                  <span><i style={{ background: "var(--blue-soft)" }} />With Finance</span>
-                  <span>Click any milestone to focus</span>
-                </div>
-              </div>
-              <div className="seg sm" role="group" aria-label="Timeline view">
-                <button aria-pressed={timelineMode === "milestones"} onClick={() => setTimelineMode("milestones")}>Milestone track</button>
-                <button aria-pressed={timelineMode === "calendar"} onClick={() => setTimelineMode("calendar")}>Calendar span</button>
-              </div>
-            </div>
-            <div className="tl-list">
-              {cashView.timeline.length === 0 ? (
-                <p className="note">No active lines match this filter.</p>
-              ) : cashView.timeline.map((l) => {
-                const startDate = l.start_date ?? l.stages.map((st) => st.billed_on).filter(Boolean).sort()[0] ?? `${d.reportMonth}-01`;
-                const fallbackEnd = new Date(Date.parse(startDate) + 365 * 86400000).toISOString().slice(0, 10);
-                const endDate = l.end_date ?? fallbackEnd;
-                const startMs = Date.parse(startDate);
-                const endMs = Math.max(Date.parse(endDate), startMs + 86400000);
-                const todayMs = Date.parse(d.today);
-                const spanMs = endMs - startMs;
-                const todayPct = Math.max(0, Math.min(100, Math.round(((todayMs - startMs) / spanMs) * 100)));
-                const isPastEnd = Boolean(l.end_date) && todayMs > endMs;
-                const datedStages = l.stages.filter((st) => st.billed_on);
-
-                return (
-                  <div className="tl-item" key={l.key}>
-                    <div className="tl-top">
-                      <div className="tl-meta">
-                        <b>{l.client} · {shorten(l.project_name ?? l.project_number, 38)}</b>
-                        <span>{l.studio ?? "—"} · {l.project_number} · {l.start_date && l.end_date ? `${niceDate(l.start_date)} → ${niceDate(l.end_date)}` : l.validity ?? l.stageLabel}</span>
-                      </div>
-                      <div className="tl-nums num">
-                        <b>{Math.round(l.pct * 100)}% billed · {inr(l.billed)} / {inr(l.val)}</b>
-                        <small>{inr(l.yetToBill)} yet to bill · {plural(l.stages.length, "milestone")}</small>
-                      </div>
-                    </div>
-
-                    {timelineMode === "milestones" ? (
-                      <>
-                        <div className="tl-prog" title={`${inr(l.val)} contract · ${Math.round(l.pct * 100)}% billed`}>
-                          <i style={{ width: `${Math.min(100, Math.round(l.pct * 100))}%` }} />
-                        </div>
-                        {l.stages.length === 0 ? (
-                          <span className="note">Current stage: {l.stageLabel} (no milestone rows recorded)</span>
-                        ) : (
-                          <div className="tl-nodes" role="list" aria-label={`Milestones for ${l.project_number} ${l.studio ?? ""}`}>
-                            {l.stages.map((st) => {
-                              const isBilled = Boolean(st.billed_on) || st.workflow_status === "billed" || st.workflow_status === "invoiced";
-                              const isFin = st.workflow_status === "finance_notified";
-                              const isPipe = st.workflow_status === "complete" || st.workflow_status === "client_approved";
-                              const cls = isBilled ? "is-billed" : isFin ? "is-fin" : isPipe ? "is-pipe" : "is-pend";
-                              const badge = isBilled
-                                ? `✓ ${st.billed_on ? niceDate(st.billed_on) : "Billed"}`
-                                : isFin
-                                  ? "● In Finance"
-                                  : st.workflow_status === "client_approved"
-                                    ? "● Approved"
-                                    : st.workflow_status === "complete"
-                                      ? "● Complete"
-                                      : "○ Pending";
-                              const active = d.stage === st.id;
-                              return (
-                                <button
-                                  key={st.id}
-                                  type="button"
-                                  className={`tl-node ${cls}${active ? " active" : ""}`}
-                                  title={`#${st.seq} ${st.stage ?? ""} · ${inr(st.fee)} · ${badge}`}
-                                  onClick={() => active ? setStage(null) : setStage(st.id, { client: l.client, project: l.project_number, studio: l.studio })}
-                                >
-                                  <div className="tl-nhead">
-                                    <span>#{st.seq} · {STAGE_CAT_LABEL[st.category].label}</span>
-                                    <span>{st.pct != null ? `${(st.pct * 100).toFixed(st.pct * 100 % 1 ? 1 : 0)}%` : ""}</span>
-                                  </div>
-                                  <div className="tl-ntitle">{shorten(st.stage, 44)}</div>
-                                  <div className="tl-nfoot">
-                                    <span className="num">{st.fee != null ? inr(st.fee) : "—"}</span>
-                                    <span>{badge}</span>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <div className="tl-cal">
-                        <div className="tl-cal-head">
-                          <span>Start {niceDate(startDate)}{!l.start_date ? " (est.)" : ""}</span>
-                          <span>{isPastEnd ? `Contract ended ${niceDate(endDate)} (${todayPct}% elapsed)` : `${todayPct}% time elapsed · ${Math.round(l.pct * 100)}% billed`}</span>
-                          <span>End {niceDate(endDate)}{!l.end_date ? " (est.)" : ""}</span>
-                        </div>
-                        <div className="tl-cal-track">
-                          <div className="tl-cal-fill" style={{ width: `${Math.min(100, Math.round(l.pct * 100))}%` }} title={`${Math.round(l.pct * 100)}% fee billed`} />
-                          <div className="tl-today" style={{ left: `${todayPct}%` }} title={`Today (${niceDate(d.today)})`}>
-                            <span>Today</span>
-                          </div>
-                          {datedStages.map((st) => {
-                            const x = Math.max(2, Math.min(98, Math.round(((Date.parse(st.billed_on!) - startMs) / spanMs) * 100)));
-                            const active = d.stage === st.id;
-                            return (
-                              <button
-                                key={st.id}
-                                type="button"
-                                className={`tl-pin${active ? " active" : ""}`}
-                                style={{ left: `${x}%` }}
-                                title={`#${st.seq} ${st.stage ?? ""} · ${inr(st.fee)} · Billed ${niceDate(st.billed_on)}`}
-                                onClick={() => active ? setStage(null) : setStage(st.id, { client: l.client, project: l.project_number, studio: l.studio })}
-                              />
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-          <div className="b-right">
-            <Ageing open={cashView.open} />
-            <section className="aicol">
-              <div className="eyebrow">AI · Collections</div>
-              <p className={`swap${ins.loading ? " loading" : ""}`} key={ins.source}>{text.collections_note}</p>
-              <a className="pill" href="#agents">Review {plural(d.old.length, "draft")}</a>
-            </section>
-          </div>
-        </div>
+          }
+          leakageNode={<LeakageView l={leak} role={role} roleStudio={roleStudio} studio={d.studio} run={run} pending={pending} rangeSlot={leakPicker} rangeLabel={ranged ? d.period.label : null} />}
+          treeNode={
         <ClientTree
           clients={matchedClients}
           selectedClient={d.client}
@@ -987,7 +811,9 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
           pending={pending}
           onMarkStage={(s) => run(markStage(s))}
         />
-      </main>
+          }
+        />
+      </main>}
 
       {/* ================= PLAN ================= */}
       {show("plan") && <main className="screen hero" hidden={tab !== "plan" || sub === "forecast"}>
@@ -1542,22 +1368,6 @@ function ClientTree({
         </details>
         );
       })}
-    </section>
-  );
-}
-
-function Ageing({ open }: { open: Dash["open"] }) {
-  const names = ["0-15", "16-30", "31-45", "46-90", "90+"];
-  const vals = names.map((n) => open.filter((i) => i.bucket === n).reduce((s, i) => s + i.balance, 0));
-  const max = Math.max(...vals, 1);
-  const old = open.filter((i) => i.bucket === "90+");
-  const projects = [...new Set(old.map((i) => i.project_name ?? i.customer_name))];
-  return (
-    <section className="card ageing">
-      <div className="ahead"><h2>Receivables ageing</h2><small>30-day terms</small></div>
-      <div className="abars">{vals.map((v, i) => <div key={i} className={i === 4 ? "hot" : undefined}>{v ? inr(v) : "₹0"}<i style={{ height: Math.max(9, Math.round((v / max) * 96)) }} /></div>)}</div>
-      <div className="alab">{["0–15", "16–30", "31–45", "46–90", "90+"].map((n) => <span key={n}>{n}</span>)}</div>
-      <p>{old.length ? `90+ holds ${old.length} invoice${old.length > 1 ? "s" : ""} on ${projects.join(", ")}.` : "Nothing is over 90 days."} Buckets come from Zoho Books.</p>
     </section>
   );
 }
