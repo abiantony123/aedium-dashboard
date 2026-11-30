@@ -43,7 +43,7 @@ export default function ForecastView({ f, backtest, role, studio, run, pending }
         </section>
         <div className="f2-right">
           <section className="f2-cash">
-            <div className="eyebrow" style={{ color: "#fff" }}>Cash in by 31 March</div>
+            <div className="eyebrow" style={{ color: "var(--hero-eyebrow)" }}>Cash in by 31 March</div>
             <div className="f2-big num">{inr(f.cash.total)}</div>
             <p>80% range {inr(f.cash.low)} to {inr(f.cash.high)}, using each client&apos;s payment history from Zoho Books (default {f.cash.default_days} days where a client has no history).</p>
             <div className="f2-cnote">Of {inr(f.cash.outstanding)} outstanding today, about {inr(f.cash.back_before_fy_end)} is expected back before March.{f.cash.dragger ? ` ${f.cash.dragger} drags the most.` : ""}</div>
