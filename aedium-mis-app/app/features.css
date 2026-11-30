@@ -913,3 +913,11 @@ h3{font-size:18px;font-weight:400;margin:0}
   .tc-dec{flex:0 0 84%;scroll-snap-align:start}
 }
 @media (min-width:1101px){ .a-row3 .lr-legend{grid-template-columns:repeat(4,auto);justify-content:start;column-gap:18px} .a-row3 .lr-legend b{margin-left:4px} }
+
+/* Pop-ups: each card animates in and so forms its own layer; keep the top row (brief + Since yesterday, which
+   open evidence pop-ups) above the rows below it, and lift whichever card is in use above its neighbour. */
+.a-row1{position:relative;z-index:3}
+.a-row2{position:relative;z-index:2}
+.a-row3{position:relative;z-index:1}
+.a-row1>*{position:relative;z-index:1}
+.a-row1>*:hover,.a-row1>*:focus-within,.a-row1>*:has(.bx-pop),.a-row1>*:has(.srow.open){z-index:4}
