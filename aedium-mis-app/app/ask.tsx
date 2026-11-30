@@ -18,7 +18,7 @@ const SUGGEST: { tag: string; q: string }[] = [
   { tag: "Amendments", q: "What changed in the latest PO amendment?" },
 ];
 
-type Source = { n: number; document_id: number; label: string; cited: string };
+type Source = { n: number; document_id: number; label: string; cited: string; file?: boolean };
 type Turn = { id: number; q: string; a: string | null; trace: string[]; sources?: Source[]; error?: boolean };
 const MODE_LABEL: Record<string, string> = { legal: "Legal", finance: "Finance", project: "Project" };
 
@@ -113,7 +113,7 @@ export default function Ask({ d, studioPick }: { d: Dash & { studio: string | nu
                         {!!t.sources?.length && (
                           <ol className="cp-src" aria-label="Cited documents">
                             {t.sources.map((s) => (
-                              <li key={s.n}><button type="button" title={s.cited} onClick={() => openSource(s)}><b>{s.n}</b>{s.label}</button></li>
+                              <li key={s.n}><button type="button" title={s.cited} onClick={() => openSource(s)}><b>{s.n}</b>{s.label}<em className="cp-srck">{s.file === false ? "PO record" : "Download PDF"}</em></button></li>
                             ))}
                           </ol>
                         )}

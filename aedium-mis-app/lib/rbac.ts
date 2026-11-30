@@ -17,14 +17,14 @@ export const ROLE_NOTE: Record<Role, string> = {
 };
 
 // Tracker and Mail tabs removed from the dashboard (22 Nov 2026).
-export const TABS = ["brief", "cash", "plan", "finance", "agents", "ask", "studios", "connect"] as const;
+export const TABS = ["brief", "cash", "plan", "finance", "agents", "ask", "studios", "rag", "connect"] as const;
 export type TabName = (typeof TABS)[number];
 
 const TAB_ACCESS: Record<Role, TabName[]> = {
   admin: [...TABS],
   ceo: [...TABS],
-  project_manager: ["brief", "cash", "plan", "agents", "ask", "studios", "connect"],
-  finance: ["brief", "cash", "plan", "finance", "agents", "ask", "connect"],
+  project_manager: ["brief", "cash", "plan", "agents", "ask", "studios", "rag", "connect"],
+  finance: ["brief", "cash", "plan", "finance", "agents", "ask", "rag", "connect"],
   hr: ["brief", "studios", "ask"],
   employee: ["studios"],
 };
@@ -35,11 +35,11 @@ export type Action =
   | "agent.collections" | "agent.invoice_trigger" | "agent.contract_watch"
   | "po.stage" | "po.review"
   | "plan.target" | "plan.projection" | "plan.construction" | "leakage.decide"
-  | "keys.manage" | "data.read";
+  | "keys.manage" | "data.read" | "kb.legal";
 
 const ACTIONS: Record<Role, Action[]> = {
-  admin: ["stage.complete", "stage.approve", "stage.notify_finance", "finance.invoice", "finance.payment", "agent.collections", "agent.invoice_trigger", "agent.contract_watch", "po.stage", "po.review", "plan.target", "plan.projection", "plan.construction", "leakage.decide", "keys.manage", "data.read"],
-  ceo: ["stage.complete", "stage.approve", "stage.notify_finance", "agent.collections", "agent.invoice_trigger", "agent.contract_watch", "po.stage", "po.review", "plan.target", "plan.projection", "plan.construction", "leakage.decide", "keys.manage", "data.read"],
+  admin: ["stage.complete", "stage.approve", "stage.notify_finance", "finance.invoice", "finance.payment", "agent.collections", "agent.invoice_trigger", "agent.contract_watch", "po.stage", "po.review", "plan.target", "plan.projection", "plan.construction", "leakage.decide", "keys.manage", "data.read", "kb.legal"],
+  ceo: ["stage.complete", "stage.approve", "stage.notify_finance", "agent.collections", "agent.invoice_trigger", "agent.contract_watch", "po.stage", "po.review", "plan.target", "plan.projection", "plan.construction", "leakage.decide", "keys.manage", "data.read", "kb.legal"],
   project_manager: ["stage.complete", "stage.approve", "stage.notify_finance", "agent.invoice_trigger", "agent.contract_watch", "po.stage", "plan.projection", "plan.construction", "leakage.decide", "keys.manage", "data.read"],
   finance: ["finance.invoice", "finance.payment", "agent.collections", "plan.projection", "leakage.decide", "keys.manage", "data.read"],
   hr: ["data.read"],

@@ -14,6 +14,8 @@ import { decideLeakage, refreshLeakage } from "@/lib/leakage";
 import { raiseInvoice as raiseInv, recordPayment as recordPay, markNotificationsRead } from "@/lib/finance";
 import { decideCodeCompliance, logProjectEmail } from "@/lib/compliance";
 import { departmentsFor } from "@/lib/kb";
+import { library, removeLegalDoc, reindexLegalDoc } from "@/lib/kb-docs";
+import { KB_BUCKET } from "@/lib/kb-index";
 
 type Result = { ok: true; message: string } | { ok: false; message: string };
 
@@ -189,17 +191,29 @@ export async function poFileUrl(inboxId: number) {
 export async function kbSourceUrl(documentId: number) {
   try {
     const { sb, actor } = await me(); assertCan(actor.role, "data.read");
-    const { data: doc } = await sb.from("kb_documents").select("departments,file_path,source_url,sensitivity").eq("id", documentId).single();
+    const { data: doc } = await sb.from("kb_documents").select("source,departments,file_path,source_url,sensitivity").eq("id", documentId).single();
     const allowed: string[] = departmentsFor(actor.role);
     if (!doc || doc.sensitivity === "nda" || !(doc.departments as string[]).some((d) => allowed.includes(d))) return { ok: false as const, message: "You cannot open this document." };
     if (doc.file_path) {
-      const { data, error } = await sb.storage.from("po-files").createSignedUrl(doc.file_path, 300);
+      const { data, error } = await sb.storage.from(doc.source === "upload" ? KB_BUCKET : "po-files").createSignedUrl(doc.file_path, 300);
       if (error) throw new Error(error.message);
       return { ok: true as const, url: data.signedUrl };
     }
     if (doc.source_url) return { ok: true as const, url: doc.source_url as string };
-    return { ok: false as const, message: "This passage comes from the PO record; no file is stored for it." };
+    return { ok: false as const, message: "This passage comes from the PO record; no PDF is attached yet. Attach it in RAG." };
   } catch (e) { return { ok: false as const, message: e instanceof Error ? e.message : "No file." }; }
+}
+
+// ---- Ask › Documents library ----
+export async function kbLibrary() {
+  try { const { sb, actor } = await me(); assertCan(actor.role, "data.read"); return { ok: true as const, ...(await library(sb, actor)) }; }
+  catch (e) { return { ok: false as const, message: e instanceof Error ? e.message : "Could not load documents." }; }
+}
+export async function kbRemoveLegal(id: number): Promise<Result> {
+  try { const { sb, actor } = await me(); await removeLegalDoc(sb, actor, id); return done("Removed from the library and from Ask"); } catch (e) { return fail(e); }
+}
+export async function kbReindexLegal(id: number): Promise<Result> {
+  try { const { sb, actor } = await me(); const r = await reindexLegalDoc(sb, actor, id); if (r.status !== "indexed") throw new Error(r.error ?? "Could not read it."); return done(`Read again · ${r.chunks} passages`); } catch (e) { return fail(e); }
 }
 
 // ---- F2 forecast ----

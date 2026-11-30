@@ -174,3 +174,48 @@ export async function embedMissing(sb: Db, batch = 64): Promise<number> {
     done += rows.length;
   }
 }
+
+// ---------- Documents library: uploaded files (Legal now; any department later) ----------
+export const KB_BUCKET = "kb-files";
+
+// The private bucket for uploaded knowledge-base files; created on first use with the service role.
+export async function ensureKbBucket(sb: Db) {
+  const { data } = await sb.storage.getBucket(KB_BUCKET);
+  if (data) return;
+  const r = await sb.storage.createBucket(KB_BUCKET, { public: false, fileSizeLimit: 25 * 1024 * 1024, allowedMimeTypes: ["application/pdf"] });
+  if (r.error && !/already exists/i.test(r.error.message)) throw new Error(`Storage: ${r.error.message}`);
+}
+
+// Read an uploaded document's PDF and replace its passages. Departments, project and studios come from the
+// kb_documents row, so a re-index after a tag change re-applies them to every passage.
+export async function indexUpload(sb: Db, docId: number, opts: { ocr?: boolean } = {}): Promise<{ status: "indexed" | "failed"; chunks?: number; pages?: number; error?: string }> {
+  const { data: d, error } = await sb.from("kb_documents").select("id,title,departments,project_number,studios,file_path,source").eq("id", docId).single();
+  if (error || !d) return { status: "failed", error: error?.message ?? "Document not found." };
+  const doc = d as { id: number; title: string; departments: string[]; project_number: string | null; studios: string[] | null; file_path: string | null };
+  try {
+    if (!doc.file_path) throw new Error("No file stored for this document.");
+    const dl = await sb.storage.from(KB_BUCKET).download(doc.file_path);
+    if (dl.error) throw new Error(`Could not read the stored file: ${dl.error.message}`);
+    const pages = await pdfPages(new Uint8Array(await dl.data.arrayBuffer()), doc.title, opts.ocr !== false);
+    if (!pages.length) throw new Error("No readable text in this PDF. If it is a scan, set ANTHROPIC_API_KEY so it can be read by OCR.");
+    const chunks = chunkPages(pages, doc.title, 0);
+    const vectors = await embed(chunks.map((c) => `${doc.title}\n${c.content}`), "document");
+    await sb.from("kb_chunks").delete().eq("document_id", docId);
+    const rows = chunks.map((c, i) => ({
+      document_id: docId, seq: c.seq, page_from: c.page_from, page_to: c.page_to, heading: c.heading, content: c.content,
+      embedding: vectors ? toVector(vectors[i]) : null, departments: doc.departments, project_number: doc.project_number, studios: doc.studios, is_current: true,
+    }));
+    for (let i = 0; i < rows.length; i += 100) {
+      const r = await sb.from("kb_chunks").insert(rows.slice(i, i + 100));
+      if (r.error) throw new Error(r.error.message);
+    }
+    await sb.from("kb_documents").update({
+      status: "indexed", pages: pages.length, chunk_count: rows.length, embedded: !!vectors, error: null, indexed_at: new Date().toISOString(),
+    }).eq("id", docId);
+    return { status: "indexed", chunks: rows.length, pages: pages.length };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await sb.from("kb_documents").update({ status: "failed", error: msg.slice(0, 500) }).eq("id", docId);
+    return { status: "failed", error: msg };
+  }
+}

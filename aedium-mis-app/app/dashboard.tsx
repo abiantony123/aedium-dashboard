@@ -17,6 +17,7 @@ import type { listPos } from "@/lib/po";
 import PlanTab from "./plan";
 import FinanceTab from "./finance";
 import PoInbox, { PoActivity } from "./poinbox";
+import Documents from "./documents";
 import ForecastView from "./forecastview";
 import LeakageView from "./leakageview";
 import DateRange from "./daterange";
@@ -601,7 +602,7 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
       <header className="top">
         <div className="logo">Aedium <span>· MIS</span></div>
         <nav className="tabs" aria-label="Sections">
-          {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}>{t[0].toUpperCase() + t.slice(1)}</a>)}
+          {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}>{t === "rag" ? "RAG" : t[0].toUpperCase() + t.slice(1)}</a>)}
         </nav>
         <div className="tools">
           {tab !== "ask" && show("ask") && <a className="icon" href="#ask" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></a>}
@@ -1174,6 +1175,11 @@ export default function Dashboard({ data: d, email, role, roleStudio, tabs, orig
       {/* ================= ASK ================= */}
       <main className="screen" hidden={tab !== "ask" || !show("ask")}>
         <Ask d={d} studioPick={studioPick} starter={text.ask_starter} starterSource={ins.source} />
+      </main>
+
+      {/* ================= RAG (documents Ask searches) ================= */}
+      <main className="screen hero" hidden={tab !== "rag" || !show("rag")}>
+        {tab === "rag" && <Documents active={tab === "rag"} toast={setToast} />}
       </main>
 
       {/* ================= CONNECT AI ================= */}

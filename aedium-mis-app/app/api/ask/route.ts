@@ -18,7 +18,7 @@ const MODE_NOTE: Record<Dept, string> = {
 };
 const SYSTEM = `${AGENTS.find((a) => a.name === "analyst")!.instructions}\n\n${RULES}\n\n${DOCS}\nNo headings, no markdown tables, no bullet lists.`;
 
-type Source = { n: number; document_id: number; label: string; cited: string };
+type Source = { n: number; document_id: number; label: string; cited: string; file: boolean };
 
 // Departments the signed-in person may search, for the mode switch in the Ask tab.
 export async function GET() {
@@ -114,7 +114,7 @@ function withCitations(content: Anthropic.Beta.BetaContentBlock[], hits: Map<str
       if (c.type !== "search_result_location") continue;
       const h = hits.get(c.source);
       if (!h) continue;
-      if (!order.has(c.source)) order.set(c.source, { n: order.size + 1, document_id: h.document_id, label: hitLabel(h), cited: c.cited_text.slice(0, 300), key: c.source });
+      if (!order.has(c.source)) order.set(c.source, { n: order.size + 1, document_id: h.document_id, label: hitLabel(h), cited: c.cited_text.slice(0, 300), file: !!(h.file_path || h.source_url), key: c.source });
       const n = order.get(c.source)!.n;
       if (!marks.includes(n)) marks.push(n);
     }
