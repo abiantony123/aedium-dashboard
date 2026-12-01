@@ -149,6 +149,17 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
     const want = sub && sub !== SUBS[tab]?.[0][0] ? `${tab}/${sub}` : tab;
     if (location.hash.slice(1) !== want) history.replaceState(history.state, "", `${location.pathname}${location.search}#${want}`);
   });
+  // RAG mounts on its first visit and then stays mounted, so returning to it does not reload the library.
+  const [ragOpened, setRagOpened] = useState(false);
+  useEffect(() => { if (tab === "rag") setRagOpened(true); }, [tab]);
+  // Entrance animations (screen fade, cards sliding in, chart lines drawing) play the first time a screen is shown.
+  // Switching back to a screen already seen shows it as it was, so changing tabs never looks like a page refresh.
+  useEffect(() => {
+    document.querySelectorAll<HTMLElement>("main.screen").forEach((m) => {
+      if (!m.hidden) m.dataset.shown = "1";
+      else if (m.dataset.shown) m.dataset.seen = "1";
+    });
+  }, [tab, sub]);
   const setMonth = (m: string) => {
     const u = new URL(location.href); u.searchParams.set("month", m);
     start(() => router.push(u.pathname + u.search + u.hash, { scroll: false }));
@@ -986,7 +997,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
 
       {/* ================= RAG (documents Ask searches) ================= */}
       <main className="screen hero" hidden={tab !== "rag" || !show("rag")}>
-        {tab === "rag" && <Documents active={tab === "rag"} toast={setToast} />}
+        {ragOpened && <Documents active={tab === "rag"} toast={setToast} />}
       </main>
 
       {/* ================= CONNECT AI ================= */}

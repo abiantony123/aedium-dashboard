@@ -30,7 +30,9 @@ export default function Documents({ active, toast }: { active: boolean; toast: (
     setErr(null); setLib(r);
     setFolder((f) => (f === "po" && !r.seePo && r.seeLegal ? "legal" : f === "legal" && !r.seeLegal ? "po" : f));
   }, []);
-  useEffect(() => { if (active) void load(); }, [active, load]);
+  // Load the library the first time the tab is opened; uploads, removals and re-reads call load() themselves.
+  const loaded = useRef(false);
+  useEffect(() => { if (active && !loaded.current) { loaded.current = true; void load(); } }, [active, load]);
   const open = async (documentId: number | null) => {
     if (!documentId) { toast("Not indexed yet."); return; }
     const r = await kbSourceUrl(documentId);

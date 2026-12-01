@@ -783,3 +783,9 @@ dialog.sheet{max-height:calc(100vh - 48px);overflow:auto}
 .comp-checks{display:grid;gap:2px}
 @media (max-width:1100px){ .k-cat-grid{grid-template-columns:1fr 1fr} }
 @media (max-width:760px){ .k-cat-grid{grid-template-columns:1fr} }
+
+/* A screen the user has already visited does not replay its entrance animations when shown again
+   (data-seen is set in dashboard.tsx once a shown screen is hidden). */
+main.screen[data-seen],main.screen[data-seen] .card,main.screen[data-seen] .brief,main.screen[data-seen] .aicol,
+main.screen[data-seen] .gate,main.screen[data-seen] .mult{animation:none}
+main.screen[data-seen] path.draw{animation:none;stroke-dashoffset:0}
