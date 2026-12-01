@@ -48,6 +48,9 @@ export default function TrendCard({ trend, studio, decisions }: { trend: Trend; 
     }
     return out;
   }, [trend, studio]);
+  // Light theme: each series keeps its own colour (as before). Dark theme: lime marks whatever is being charted and
+  // the other cards are slate. light-dark() picks per theme, so nothing here needs to know the theme.
+  const selC = (c: string) => `light-dark(${c}, #D6FD3A)`, quiet = (c: string) => `light-dark(${c}, #A3ABBD)`;
   const ser = series.find((x) => x.key === serKey) ?? series[0];
   if (!ser) return null;
 
@@ -116,10 +119,10 @@ export default function TrendCard({ trend, studio, decisions }: { trend: Trend; 
             <div className="tc-chart" style={{ ["--h" as string]: `${H}px` }}>
               {ticks.map((t) => <div key={t.t} className="tc-grid" style={{ top: `${(t.top / H) * 100}%` }}><span>{t.t}</span></div>)}
               <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${ser.label} monthly billing, last ${span}, with trend line`}>
-                <defs><linearGradient id="tcFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={ser.color} stopOpacity="0.38" /><stop offset="1" stopColor={ser.color} stopOpacity="0.02" /></linearGradient></defs>
+                <defs><linearGradient id="tcFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" style={{ stopColor: selC(ser.color) }} stopOpacity="0.38" /><stop offset="1" style={{ stopColor: selC(ser.color) }} stopOpacity="0.02" /></linearGradient></defs>
                 <path d={area} fill="url(#tcFill)" />
-                <path d={line} fill="none" stroke={ser.color} strokeWidth="3" vectorEffect="non-scaling-stroke" />
-                <path d={fitPath} fill="none" stroke="var(--amber)" strokeWidth="2.5" strokeDasharray="8 6" vectorEffect="non-scaling-stroke" />
+                <path d={line} fill="none" style={{ stroke: selC(ser.color) }} strokeWidth="3" vectorEffect="non-scaling-stroke" />
+                <path d={fitPath} fill="none" stroke="var(--fit)" strokeWidth="2.5" strokeDasharray="8 6" vectorEffect="non-scaling-stroke" />
               </svg>
               <div className="tc-selline" style={{ left: pct(x(si)), top: `${(P.t / H) * 100}%`, bottom: `${(P.b / H) * 100}%` }} />
               {(lo === hi ? [{ i: hi, t: `High ${money(v[hi])}`, c: "tc-good" }] : [{ i: lo, t: `Low ${money(v[lo])}`, c: "tc-bad" }, { i: hi, t: `High ${money(v[hi])}`, c: "tc-good" }]).map((m) => (
@@ -139,7 +142,7 @@ export default function TrendCard({ trend, studio, decisions }: { trend: Trend; 
                     <button key={s.key} type="button" className={`tc-mult${on ? " on" : ""}`} style={{ ["--c" as string]: s.color }} aria-pressed={on} onClick={() => setSerKey(s.key)}>
                       <span className="tc-mt"><span>{s.label}</span><span className={sp.b >= 0 ? "tc-good" : "tc-warn"}>{slope(sp.b)}</span></span>
                       <span className="tc-mv num">{money(sum(vv))} <small>in range</small></span>
-                      <svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><path d={sp.path} fill="none" stroke={s.color} strokeWidth="2" vectorEffect="non-scaling-stroke" /><path d={sp.fit} fill="none" stroke="var(--amber)" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" /></svg>
+                      <svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><path d={sp.path} fill="none" style={{ stroke: on ? selC(s.color) : quiet(s.color) }} strokeWidth="2" vectorEffect="non-scaling-stroke" /><path d={sp.fit} fill="none" stroke="var(--fit)" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" /></svg>
                     </button>
                   );
                 })}

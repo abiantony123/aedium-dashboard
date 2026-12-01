@@ -992,3 +992,176 @@ h3{font-size:18px;font-weight:400;margin:0}
   .duty .ad-row{padding:9px 12px}
   .ad-head small{display:none}
 }
+
+/* Brief › AI brief card: fluorescent lime (#D6FD3A) with near-black ink in the dark theme; light theme keeps the white card. Only this card changes;
+   the other hero cards keep the white / brand-blue tokens. Confidence pills are dark chips with light text. */
+.brief{
+  --hero-bg:light-dark(#FFFFFF,#D6FD3A); --hero-fg:light-dark(#14151A,#0E0E10); --hero-sub:light-dark(#5A5D6C,rgba(14,14,16,.68));
+  --hero-eyebrow:light-dark(#254EDB,#0E0E10); --hero-edge:light-dark(#D8DCE3,transparent); --hero-line:light-dark(#C5CBD6,rgba(14,14,16,.5));
+  --hero-inv-bg:light-dark(#3560F0,#0E0E10); --hero-inv-fg:light-dark(#FFFFFF,#D6FD3A); --hero-chip:light-dark(#EEF1F6,#17180F);
+  --hero-hi:light-dark(#15803D,#B9F6CF); --hero-mid:light-dark(#B45309,#FFE2A8); --hero-lo:light-dark(#C2410C,#FFC7B8);
+  --hero-hover:light-dark(rgba(53,96,240,.08),rgba(14,14,16,.08)); --hero-under:light-dark(#F07A4F,#0E0E10);
+}
+.brief .bx-fig.hot{background:light-dark(#E2502A,#0E0E10);border-bottom-color:light-dark(#E2502A,#0E0E10);color:light-dark(#FFFFFF,#D6FD3A)}
+.brief .bx-fig.hot:hover{background:light-dark(#CC4421,#26271C)}
+
+/* ===== Lime theme for the Brief cards (trend, late receivables) =====
+   One accent: fluorescent lime on dark, a deeper olive-lime on light pages so lines and text keep contrast.
+   Companions are chosen to differ in lightness as well as hue: slate (rest of firm), aqua (whole firm),
+   amber for "watch", coral for "late / down". The fitted trend line is a neutral dashed ink, not a colour. */
+:root{
+  --lime:light-dark(#6E8F00,#D6FD3A); --lime-text:light-dark(#4A6100,#D6FD3A); --lime-ink:#0E0E10;
+  --lime-soft:light-dark(rgba(110,143,0,.12),rgba(214,253,58,.12));
+  --slate:light-dark(#5B6474,#A3ABBD); --aqua:light-dark(#0E7C86,#5EE6D0); --coral:light-dark(#C2410C,#FF7A59);
+  --fit:light-dark(rgba(20,21,26,.55),rgba(244,244,246,.6));
+  --lime-fill:#D6FD3A;   /* solid fills (active pills, badges) stay bright lime in both themes, with dark ink */
+}
+.tc .tc-good{color:var(--lime-text)} .tc .tc-bad{color:var(--coral)}
+.tc-tabs button.on,.tc-range button.on{background:var(--lime-fill);color:var(--lime-ink)}
+.tc-n{background:var(--lime-fill);color:var(--lime-ink);font-weight:600}
+.tc-tabs button.on .tc-n{background:var(--lime-ink);color:var(--lime-fill)}
+.tc-verdict.tc-good{background:var(--lime-soft)}
+.tc-pt:focus-visible{outline-color:var(--lime)}
+.tc-pt.on{background:var(--lime-ink);border-color:var(--lime);border-width:3px}
+.tc-mult.on{background:var(--lime-soft)}
+.lr-link{color:var(--lime-text)}
+.lr-pct b{color:var(--coral)}
+.lr-track i{background:var(--lime)}
+.lr-legend b{color:var(--fg)}
+/* Comparison cards: the selected one gets a lime edge and a faint lime wash; the others stay quiet. */
+.tc-mult{border-width:1.5px;border-color:var(--line)}
+.tc-mult:hover{border-color:var(--border)}
+.tc-mult.on{border-color:var(--lime);background:light-dark(rgba(110,143,0,.07),rgba(214,253,58,.05))}
+.tc-mult.on .tc-mt span:first-child{color:var(--lime-text)}
+
+/* Late receivables donut. Age ramp along lime: bright = not yet due, deep olive = 90+ (lightness carries the order,
+   so the slices read apart without a second hue). Tooltip follows the pointer; keyboard focus places it mid-slice. */
+:root{ --age0:#D6FD3A; --age1:light-dark(#A9D21C,#C2E83A); --age2:light-dark(#7A9E00,#97BD1A); --age3:light-dark(#4D6600,#6E9010) }
+.lr-viz{display:flex;align-items:center;gap:22px;min-width:0}
+.lr-donut{position:relative;flex:none;width:168px;height:168px}
+.lr-donut svg{display:block;width:100%;height:100%;overflow:visible}
+.lr-arc{cursor:pointer;outline:none;transition:stroke-width .18s ease,opacity .18s ease}
+.lr-arc.dim{opacity:.35}
+.lr-arc:focus-visible{stroke-width:30px}
+.lr-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}
+.lr-center b{font-size:26px;font-weight:400;line-height:1}
+.lr-center span{font-size:12px;color:var(--muted);margin-top:4px;max-width:90px}
+.lr-tip{position:absolute;z-index:5;transform:translate(-50%,calc(-100% - 14px));pointer-events:none;min-width:150px;padding:10px 12px;border-radius:12px;
+  background:var(--surface);color:var(--fg);border:1px solid var(--line);box-shadow:0 12px 28px var(--shadow);display:flex;flex-direction:column;gap:2px;white-space:nowrap}
+.lr-tip-h{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.lr-tip-h i{width:9px;height:9px;border-radius:50%;flex:none}
+.lr-tip b{font-size:17px;font-weight:500}
+.lr-tip small{font-size:12px;color:var(--muted)}
+ul.lr-legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;max-width:340px;font-size:13.5px}
+ul.lr-legend li{display:grid;grid-template-columns:10px minmax(0,1fr) auto 38px;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;transition:background .15s,opacity .15s}
+ul.lr-legend li.on{background:var(--raised)}
+ul.lr-legend li.dim{opacity:.5}
+ul.lr-legend li i{width:10px;height:10px;border-radius:50%}
+ul.lr-legend li span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ul.lr-legend li b{font-weight:500;color:var(--fg);margin:0}
+ul.lr-legend li small{font-size:12px;color:var(--muted);text-align:right}
+/* Grid placement: the donut block takes the rows the bar and legend used. */
+@media (max-width:1100px) and (min-width:761px){
+  .lr{grid-template-areas:"h h" "big cl" "pct cl" "viz cl"}
+  .lr>.lr-viz{grid-area:viz}
+}
+@media (min-width:761px){
+  .a-row3 .lr{grid-template-areas:"h h" "big cl" "pct cl" "viz cl"}
+  .a-row3 .lr>.lr-viz{grid-area:viz}
+  .a-row3 .lr-legend{display:flex}
+}
+@media (max-width:760px){
+  .lr-viz{flex-direction:column;align-items:stretch;gap:12px}
+  .lr-donut{align-self:center;width:156px;height:156px}
+  ul.lr-legend{max-width:none}
+}
+
+/* Light theme keeps the colours from before the lime theme (trend + late receivables); the lime palette applies to
+   the dark theme only. Each value is light-dark(previous light colour, lime-theme dark colour). */
+:root{
+  --fit:light-dark(#B45309,rgba(244,244,246,.6));
+  --age0:light-dark(#15803D,#D6FD3A); --age1:light-dark(#254EDB,#C2E83A); --age2:light-dark(#B45309,#97BD1A); --age3:light-dark(#D6336C,#6E9010);
+}
+.tc .tc-good{color:light-dark(#15803D,#D6FD3A)} .tc .tc-bad{color:light-dark(#C2255C,#FF7A59)}
+.tc-tabs button.on,.tc-range button.on{background:light-dark(#14151A,#D6FD3A);color:light-dark(#F4F5F8,#0E0E10)}
+.tc-n{background:light-dark(#D6336C,#D6FD3A);color:light-dark(#FFFFFF,#0E0E10)}
+.tc-tabs button.on .tc-n{background:light-dark(#D6336C,#0E0E10);color:light-dark(#FFFFFF,#D6FD3A)}
+.tc-verdict.tc-good{background:light-dark(#EAECEF,rgba(214,253,58,.12))}
+.tc-pt:focus-visible{outline-color:light-dark(#C2255C,#D6FD3A)}
+.tc-pt.on{background:light-dark(#14151A,#0E0E10);border-color:light-dark(#FFFFFF,#D6FD3A)}
+.tc-mult{border-width:2px;border-color:light-dark(transparent,var(--line))}
+.tc-mult:hover{border-color:light-dark(transparent,var(--border))}
+.tc-mult.on{border-color:light-dark(var(--c),#D6FD3A);background:light-dark(#EAECEF,rgba(214,253,58,.05))}
+.tc-pt{background:light-dark(var(--c),#D6FD3A)}
+.tc-mult.on .tc-mt span:first-child{color:light-dark(#14151A,#D6FD3A)}
+.lr-link{color:light-dark(#C2255C,#D6FD3A)}
+.lr-pct b{color:light-dark(#C2255C,#FF7A59)}
+.lr-track i{background:light-dark(#D6336C,#D6FD3A)}
+
+/* ===== Dark theme: fluorescent lime is the brand accent on every page =====
+   Each value is light-dark(previous light colour, lime) so light mode is unchanged. Only brand/interactive accents
+   move to lime (page labels, active tabs, primary buttons, links, focus rings, selected states, date picker).
+   Warning colours stay pink/coral: late figures, errors, "hot" stages, alert dots, risk tiles. */
+:root{
+  --acc-text:light-dark(#C2255C,#D6FD3A); --acc-fill:light-dark(#D6336C,#D6FD3A); --acc-ink:light-dark(#FFFFFF,#0E0E10);
+  accent-color:light-dark(#D6336C,#D6FD3A);
+}
+/* page labels ("DAILY BRIEF · 1 DEC 2026", "STAGE-TO-CASH · …") and similar small caps labels */
+.eyebrow{color:var(--acc-text)}
+.f1-up-h small{color:var(--acc-text)}
+/* navigation: main tabs, sub-tabs, cash tabs */
+.tabs a[aria-current="page"]{color:light-dark(var(--fg),#D6FD3A)}
+.subtabs a[aria-current="page"],.cx-tabs a.on{background:light-dark(#14151A,#D6FD3A);color:light-dark(#F4F5F8,#0E0E10)}
+.subtabs a[aria-current="page"]:hover{color:light-dark(#F4F5F8,#0E0E10)}
+.subtabs .cnt.pink,.cx-tabs a .cx-n{background:var(--acc-fill);color:var(--acc-ink)}
+.subtabs a[aria-current="page"] .cnt.pink,.cx-tabs a.on .cx-n{background:light-dark(#D6336C,#0E0E10);color:light-dark(#FFFFFF,#D6FD3A)}
+/* primary actions */
+.pill.pink,.kpill.pink,.drp-apply{background:var(--acc-fill);border-color:var(--acc-fill);color:var(--acc-ink)}
+.cp-send{background:var(--acc-fill);color:var(--acc-ink)}
+.avatar{background:var(--acc-fill);color:var(--acc-ink)}
+/* links and text buttons */
+.qsrc a,.linkbtn,.cp-act,.cx-link,.cx-linkbtn,.bx-plink{color:var(--acc-text)}
+/* focus rings and selected states */
+.cx-kpi:focus-visible,.cx-stage:focus-visible,.cx-tr:focus-visible,.cx-ghead:focus-visible,.tc-mult:focus-visible{outline-color:var(--acc-text)}
+.f1-item.on,.f4-item.on{border-color:var(--acc-fill)}
+.f1-drop:hover,.f1-drop:focus-visible,.f1-drop.over{border-color:var(--acc-text)}
+.f1-drop>svg{stroke:var(--acc-text)}
+.f1-steps li.run i{border-color:var(--acc-text);color:var(--acc-text)}
+.f1-search-btn.on{color:var(--acc-text);border-color:color-mix(in srgb,var(--acc-text) 50%,var(--raised))}
+.f1-sinput input:focus{border-color:var(--acc-text);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc-text) 18%,transparent)}
+/* filters: studio picker and applied-filter chips */
+.cash-bar .studio-pick,.fchip.k-client{--c:var(--acc-text)}
+/* date range picker: re-point its accent tokens inside the picker only */
+.drp{--pink-text:var(--acc-text);--pink:var(--acc-fill)}
+.drp-day.lo,.drp-day.hi{color:var(--acc-ink)}
+/* timeline today marker and selected node; simulator sliders and projected figure */
+.tl-node.active{border-color:var(--acc-fill);box-shadow:0 0 0 1px var(--acc-fill)}
+.tl-today{background:var(--acc-fill)} .tl-today span{color:var(--acc-text)}
+.tl-pin.active{box-shadow:0 0 0 2px var(--acc-fill)}
+.slider i,.slider b{background:var(--acc-fill)}
+.srange{accent-color:var(--acc-fill)}
+.proj b{color:var(--acc-text)}
+/* Dark theme: pink-filled highlight tiles become lime with dark ink ("Invoiced, unpaid" stage, at-stake tile,
+   highlighted bars, document badge). Light mode keeps pink. */
+.cx-stage.hot,.stage.hot,.f4-stake{background:var(--acc-fill);border-color:var(--acc-fill);color:var(--acc-ink)}
+.cx-stage.hot:hover{filter:brightness(1.04)}
+.kd-ico:not(.off){background:var(--acc-fill);color:var(--acc-ink)}
+.abars .hot i,.cx-track i.hot,.f2-coll{background:var(--acc-fill)}
+
+/* ===== Plan and Studios: lime in the dark theme (light theme unchanged) =====
+   The FY outlook / firm multiplier card (.mult) and the Forecast "Cash in by 31 March" card take the same lime
+   treatment as the brief card; blue bars and fills on these pages become lime. */
+.mult,.f2-cash{
+  --hero-bg:light-dark(#FFFFFF,#D6FD3A); --hero-fg:light-dark(#14151A,#0E0E10); --hero-sub:light-dark(#5A5D6C,rgba(14,14,16,.68));
+  --hero-eyebrow:light-dark(#254EDB,#0E0E10); --hero-edge:light-dark(#D8DCE3,transparent); --hero-line:light-dark(#C5CBD6,rgba(14,14,16,.5));
+  --hero-inv-bg:light-dark(#3560F0,#0E0E10); --hero-inv-fg:light-dark(#FFFFFF,#D6FD3A);
+}
+.mult .mtrack{background:light-dark(var(--bg),rgba(14,14,16,.14))}
+.p-bar i{background:light-dark(#3560F0,#D6FD3A)}
+.bar .b1,.p-cols .f{background:light-dark(var(--blue-soft),#D6FD3A)}
+.f2-track .l,.f2-range i,.f2-share i{background:light-dark(#3560F0,#D6FD3A)}
+.f2-p i{background:light-dark(var(--blue-soft),#97BD1A)}
+/* Forecast: in dark, billing is lime and collections slate so the two bar series stay distinct. */
+.f2-coll{background:light-dark(#D6336C,#A3ABBD)}
+.f2-coll-v{color:light-dark(#C2255C,#A3ABBD)}
+[class^="f2-"] .t-blue,[class*=" f2-"] .t-blue{color:light-dark(var(--blue-soft),#D6FD3A)}
