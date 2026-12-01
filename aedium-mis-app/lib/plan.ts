@@ -1,6 +1,6 @@
 // Plan tab: FY target vs billable, escalation estimates, and the monthly projection (forecast vs actual).
 import type { Db } from "./supabase/server";
-import { all, isActive, type Line, type Stage } from "./data";
+import { all, isActive, type Line, type Stage, LINE_COLS, STAGE_COLS } from "./data";
 import { assertCan } from "./rbac";
 import { who, notify, type Actor } from "./agents/actions";
 import { inr, niceDate } from "./format";
@@ -16,8 +16,8 @@ type PlanLine = Pick<Line, "project_number" | "studio" | "client_name" | "end_da
 
 async function base(sb: Db, studio: string | null, client: string | null = null, project: string | null = null) {
   const [lines, stages] = await Promise.all([
-    all<Line>(sb, "project_lines", "id,row_no,sl_no,financial_year,project_number,client_name,project_name,contract_validity,studio,project_type,start_date,end_date,escalation_clause,split_value,billed_pct,billed_amount,yet_to_bill_amount,design_value,construction_value,status,project_stage,spoc"),
-    all<Stage>(sb, "v_stages", "id,project_number,studio,seq,sl_no,project_name,stage,pct,fee,billed_on,row_no,workflow_status,last_event_at,last_event_by"),
+    all<Line>(sb, "project_lines", LINE_COLS),
+    all<Stage>(sb, "v_stages", STAGE_COLS),
   ]);
   const pns = client ? new Set(lines.filter((l) => l.client_name === client).map((l) => l.project_number)) : null;
   const L = lines.filter((l) => (!studio || l.studio === studio) && (!pns || pns.has(l.project_number)) && (!project || l.project_number === project));

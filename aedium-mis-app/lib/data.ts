@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Db as SupabaseClient } from "./supabase/server";
 import { daysBetween } from "./format";
 import { instalmentMonths, instalmentsInWindow, monthsBetween } from "./construction";
@@ -43,8 +44,14 @@ const OPEN_STATUS = new Set(["In progress", "Not started", "On hold"]);
 // Active = an open status, or no status recorded but still something to bill.
 export const isActive = (l: Line) => OPEN_STATUS.has(l.status ?? "") || (!l.status && (l.yet_to_bill_amount ?? 0) > 0);
 
+// Column sets for the tables every tab needs. One shared set per table, so the per-request cache below can hand
+// the same rows to the dashboard, plan, forecast, leakage and compliance loaders instead of each re-reading them.
+export const LINE_COLS = "id,row_no,sl_no,financial_year,project_number,client_name,project_name,location,contract_validity,studio,project_type,start_date,end_date,escalation_clause,split_value,billed_pct,billed_amount,yet_to_bill_amount,design_value,construction_value,status,project_stage,spoc,site_area,built_up_area,parking_area";
+export const STAGE_COLS = "id,project_number,studio,seq,sl_no,project_name,stage,pct,fee,billed_on,row_no,workflow_status,last_event_at,last_event_by";
+export const OPEN_COLS = "invoice_id,invoice_number,customer_name,project_name,project_number,studio,date,due_date,total,balance,days_overdue,bucket,reference_number,line_items";
+
 // Supabase returns at most 1000 rows per request: page through.
-export async function all<T>(sb: SupabaseClient, table: string, columns: string, order = "id"): Promise<T[]> {
+async function allRows<T>(sb: SupabaseClient, table: string, columns: string, order: string): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb.from(table).select(columns).order(order).range(from, from + 999);
@@ -53,12 +60,19 @@ export async function all<T>(sb: SupabaseClient, table: string, columns: string,
     if (!data || data.length < 1000) return out;
   }
 }
+// Within one page render, the same (client, table, columns, order) is read once and shared. Callers must treat the
+// rows as read-only: filter or copy them, never sort or edit them in place. Outside a render (scripts, API routes)
+// React's cache does not memoise, so each call reads fresh.
+const allCached = cache(allRows);
+export function all<T>(sb: SupabaseClient, table: string, columns: string, order = "id"): Promise<T[]> {
+  return allCached(sb, table, columns, order) as Promise<T[]>;
+}
 
 export async function loadDashboard(sb: SupabaseClient, studio?: string | null, client?: string | null, project?: string | null, stageId?: number | null, range?: Range | null) {
   const [lines, stages, open, invoices, payments, sos, decisions, events, runs, staff, cplan, cplanFallback] = await Promise.all([
-    all<Line>(sb, "project_lines", "id,row_no,sl_no,financial_year,project_number,client_name,project_name,location,contract_validity,studio,project_type,start_date,end_date,escalation_clause,split_value,billed_pct,billed_amount,yet_to_bill_amount,design_value,construction_value,status,project_stage,spoc"),
-    all<Stage>(sb, "v_stages", "id,project_number,studio,seq,sl_no,project_name,stage,pct,fee,billed_on,row_no,workflow_status,last_event_at,last_event_by"),
-    all<OpenInvoice>(sb, "v_open_invoices", "invoice_id,invoice_number,customer_name,project_name,project_number,studio,date,due_date,total,balance,days_overdue,bucket,reference_number,line_items", "invoice_id"),
+    all<Line>(sb, "project_lines", LINE_COLS),
+    all<Stage>(sb, "v_stages", STAGE_COLS),
+    all<OpenInvoice>(sb, "v_open_invoices", OPEN_COLS, "invoice_id"),
     all<Invoice>(sb, "zoho_invoices", "invoice_id,invoice_number,salesorder_id,reference_number,date,total,balance,line_items", "invoice_id"),
     all<Payment>(sb, "zoho_payments", "payment_id,payment_number,customer_id,date,amount,tax_amount_withheld,invoices", "payment_id"),
     all<SalesOrder>(sb, "zoho_sales_orders", "salesorder_id,project_name,project_number,studio,total", "salesorder_id"),
@@ -101,7 +115,11 @@ export async function loadDashboard(sb: SupabaseClient, studio?: string | null, 
     runs: (runs.data ?? []) as ImportRun[], staffCount: staff.count ?? 0, cplan: [...cplanMerged.values()],
   };
   const allStudios = [...new Set(lines.map((l) => l.studio).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, "en-IN", { sensitivity: "base" }));
-  const clients = clientTree(raw.lines, raw.stages);   // full alphabetical catalog so cascading dropdowns always see all project studios
+  // The client -> project -> stage catalog (~600 KB) is no longer sent with every page; the browser fetches it once
+  // through clientCatalog() and fetches it again only when this stamp changes (lines, values, stage events, imports).
+  let sv = 0, ba = 0;
+  for (const l of lines) { sv += Number(l.split_value) || 0; ba += Number(l.billed_amount) || 0; }
+  const treeStamp = `${lines.length}|${stages.length}|${Math.round(sv)}|${Math.round(ba)}|${raw.events[0]?.created_at ?? ""}|${raw.runs[0]?.id ?? ""}`;
   let scoped = raw;
   if (client) scoped = filterClient(scoped, client);
   if (project) scoped = filterProject(scoped, project);
@@ -127,7 +145,13 @@ export async function loadDashboard(sb: SupabaseClient, studio?: string | null, 
     const arr = byStudioMap.get(k) ?? months.map(() => 0); arr[i] += fee; byStudioMap.set(k, arr);
   }
   const trend: Trend = { months, firm, byStudio: [...byStudioMap.entries()].map(([studio, values]) => ({ studio, values })).sort((a, b) => b.values.reduce((x, y) => x + y, 0) - a.values.reduce((x, y) => x + y, 0)) };
-  return { ...built, studio: studio ?? null, allStudios, client: client ?? null, project: project ?? null, stage: stageId ?? null, clients, trend };
+  return { ...built, studio: studio ?? null, allStudios, client: client ?? null, project: project ?? null, stage: stageId ?? null, treeStamp, trend };
+}
+
+// Full alphabetical client catalog so cascading dropdowns, search and the Projects tree always see every project.
+export async function clientCatalog(sb: SupabaseClient): Promise<ClientNode[]> {
+  const [lines, stages] = await Promise.all([all<Line>(sb, "project_lines", LINE_COLS), all<Stage>(sb, "v_stages", STAGE_COLS)]);
+  return clientTree(lines, stages);
 }
 
 // One client's slice. Zoho rows follow the project number on their sales order, invoice reference, or customer name.

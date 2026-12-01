@@ -7,7 +7,7 @@
 // The 80% range treats stages as independent (normal approximation), so it is narrower than reality.
 // Cash = expected billing shifted by each client's usual days-to-pay (Zoho Books; sample data until connected).
 import type { Db } from "./supabase/server";
-import { all, isActive, isSummaryRow, type Line, type Stage, type OpenInvoice } from "./data";
+import { all, isActive, isSummaryRow, type Line, type Stage, type OpenInvoice, LINE_COLS, STAGE_COLS, OPEN_COLS } from "./data";
 import { fyOf, fyPlan } from "./plan";
 
 export const MODEL = "throughput-v1";
@@ -23,9 +23,9 @@ export async function forecast(sb: Db, studio: string | null) {
   const today = IST(), fy = fyOf(today), cur = today.slice(0, 7);
   const months: string[] = []; for (let m = cur; m <= fy.end.slice(0, 7); m = addMonths(m, 1)) months.push(m);
   const [lines0, stages0, open0, payDays, manual] = await Promise.all([
-    all<Line>(sb, "project_lines", "id,row_no,sl_no,financial_year,project_number,client_name,project_name,studio,project_type,start_date,end_date,escalation_clause,split_value,billed_pct,billed_amount,yet_to_bill_amount,design_value,construction_value,status,project_stage,spoc"),
-    all<Stage>(sb, "v_stages", "id,project_number,studio,seq,sl_no,project_name,stage,pct,fee,billed_on,row_no,workflow_status,last_event_at,last_event_by"),
-    all<OpenInvoice>(sb, "v_open_invoices", "invoice_id,invoice_number,customer_name,project_name,project_number,studio,date,due_date,total,balance,days_overdue,bucket", "invoice_id"),
+    all<Line>(sb, "project_lines", LINE_COLS),
+    all<Stage>(sb, "v_stages", STAGE_COLS),
+    all<OpenInvoice>(sb, "v_open_invoices", OPEN_COLS, "invoice_id"),
     sb.from("v_client_payment_days").select("customer_name,paid_invoices,avg_days,median_days"),
     fyPlan(sb, studio),
   ]);

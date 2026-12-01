@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Dash, ClientNode, ClientStageNode, Trend } from "@/lib/data";
 import { inr, monthLabel, shortMonth, niceDate, timeOf, greeting } from "@/lib/format";
-import { markStage, decide, signOut, getDraft, getEscalationDraft, runComplianceDecision } from "./actions";
+import { markStage, decide, signOut, getDraft, getEscalationDraft, runComplianceDecision, clientCatalogAction } from "./actions";
 import type { ComplianceItem, EmailCitation } from "@/lib/compliance";
 import Ask from "./ask";
 import Connect, { type Run } from "./connect";
@@ -60,7 +60,7 @@ const shortDay = (iso: string | null) => iso ? new Date(`${iso.slice(0, 10)}T00:
 
 type Draft = { to: string; subject: string; body: string };
 type Props = {
-  data: Dash & { studio: string | null; allStudios: string[]; client: string | null; project: string | null; stage: number | null; clients: ClientNode[]; trend: Trend }; email: string; role: Role; roleStudio: string | null; tabs: TabName[];
+  data: Dash & { studio: string | null; allStudios: string[]; client: string | null; project: string | null; stage: number | null; treeStamp: string; trend: Trend }; email: string; role: Role; roleStudio: string | null; tabs: TabName[];
   origin: string; keys: KeyInfo[]; runs: Run[]; setupError: string | null; findings: Finding[]; ruleText: NarrativeT;
   plan: Awaited<ReturnType<typeof fyPlan>> | null; escalations: Awaited<ReturnType<typeof escalations>>; projection: Awaited<ReturnType<typeof projection>> | null; month: string;
   financeQueue: Awaited<ReturnType<typeof financeQueue>>; pos: Awaited<ReturnType<typeof listPos>>;
@@ -76,7 +76,15 @@ const SUBS: Partial<Record<Tab, [string, string][]>> = {
 };
 type Ins = { narrative: NarrativeT; source: "llm" | "rules"; generated_at: string | null; loading: boolean };
 
-export default function Dashboard({ data: d, email, role, roleStudio, tabs, origin, keys, runs, setupError, findings, ruleText, plan, escalations: esc, projection: proj, month: projMonth, financeQueue: fq, pos, notifications, compliance, emailEvidence, inbox: box, forecast: fc, backtest: bt, leakage: leak }: Props) {
+export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, origin, keys, runs, setupError, findings, ruleText, plan, escalations: esc, projection: proj, month: projMonth, financeQueue: fq, pos, notifications, compliance, emailEvidence, inbox: box, forecast: fc, backtest: bt, leakage: leak }: Props) {
+  // The client catalog loads after the page paints (once, and again only when the data stamp changes).
+  const [clients, setClients] = useState<ClientNode[]>([]);
+  useEffect(() => {
+    let live = true;
+    clientCatalogAction().then((c) => { if (live) setClients(c); }).catch(() => { /* filters fall back to empty lists */ });
+    return () => { live = false; };
+  }, [dRaw.treeStamp]);
+  const d = useMemo(() => ({ ...dRaw, clients }), [dRaw, clients]);
   const TABS = tabs;
   const NAV = tabs.filter((t) => t !== "connect");
   const show = (t: Tab) => TABS.includes(t);

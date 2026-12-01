@@ -1,6 +1,6 @@
 // Code compliance (NBC 2016 + local bye-laws) and Email evidence search/logging helpers.
 import type { Db } from "./supabase/server";
-import { all, isActive, type Line } from "./data";
+import { all, isActive, type Line, LINE_COLS } from "./data";
 import { assertCan } from "./rbac";
 import { who, notify, type Actor } from "./agents/actions";
 import { inr, niceDate } from "./format";
@@ -81,7 +81,7 @@ export async function checkCodeCompliance(
   opts: { project_number?: string; studio?: string | null; client?: string | null; limit?: number } = {},
 ): Promise<ComplianceItem[]> {
   const [lines, { data: decided }] = await Promise.all([
-    all<ComplianceLine>(sb, "project_lines", "id,row_no,sl_no,financial_year,project_number,client_name,project_name,location,contract_validity,studio,project_type,start_date,end_date,escalation_clause,split_value,billed_pct,billed_amount,yet_to_bill_amount,design_value,construction_value,status,project_stage,spoc,site_area,built_up_area,parking_area"),
+    all<ComplianceLine>(sb, "project_lines", LINE_COLS),
     sb.from("agent_decisions").select("ref,decision,note").eq("agent", "code_compliance").order("id"),
   ]);
   const statusMap = new Map<string, { decision: string; note: string | null }>();
@@ -156,7 +156,7 @@ export async function searchEmailEvidence(
   opts: { query?: string; project_number?: string; studio?: string | null; limit?: number } = {},
 ): Promise<EmailCitation[]> {
   const [lines, { data: open }, { data: logged }] = await Promise.all([
-    all<Line>(sb, "project_lines", "id,row_no,sl_no,financial_year,project_number,client_name,project_name,location,contract_validity,studio,project_type,start_date,end_date,escalation_clause,split_value,billed_pct,billed_amount,yet_to_bill_amount,design_value,construction_value,status,project_stage,spoc"),
+    all<Line>(sb, "project_lines", LINE_COLS),
     sb.from("v_open_invoices").select("invoice_number,customer_name,project_name,project_number,studio,due_date,balance,days_overdue").limit(100),
     sb.from("agent_decisions").select("id,ref,note,created_at,actor_email").eq("agent", "email_evidence").order("id", { ascending: false }).limit(50),
   ]);

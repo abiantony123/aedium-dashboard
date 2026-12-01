@@ -16,6 +16,7 @@ import { decideCodeCompliance, logProjectEmail } from "@/lib/compliance";
 import { departmentsFor } from "@/lib/kb";
 import { library, removeLegalDoc, reindexLegalDoc } from "@/lib/kb-docs";
 import { KB_BUCKET } from "@/lib/kb-index";
+import { clientCatalog } from "@/lib/data";
 
 type Result = { ok: true; message: string } | { ok: false; message: string };
 
@@ -364,4 +365,11 @@ export async function signOut() {
   else await (await supabaseServer()).auth.signOut();
   const { redirect } = await import("next/navigation");
   redirect("/login");
+}
+
+// The client catalog behind filters, search and Cash › Projects, fetched by the browser after the page has painted.
+export async function clientCatalogAction() {
+  const { sb, user } = await dataClient();
+  if (!user) return [];
+  return clientCatalog(sb);
 }

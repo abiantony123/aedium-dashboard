@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { dataClient } from "@/lib/supabase/server";
 import { loadDashboard } from "@/lib/data";
 import { listKeys, recentRuns, type KeyInfo } from "@/lib/agents/keys";
@@ -12,7 +13,7 @@ import { listPos } from "@/lib/po";
 import { checkCodeCompliance, searchEmailEvidence, type ComplianceItem, type EmailCitation } from "@/lib/compliance";
 import { inbox } from "@/lib/inbox";
 import { forecast, snapshot, backtest } from "@/lib/forecast";
-import { leakage } from "@/lib/leakage";
+import { leakage, refreshLeakage } from "@/lib/leakage";
 import { parseRange } from "@/lib/period";
 import Dashboard from "./dashboard";
 import type { Run } from "./connect";
@@ -37,10 +38,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const range = parseRange(q.from, q.to);
   const month = /^\d{4}-\d{2}$/.test(q.month ?? "") ? q.month! : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()).slice(0, 7);
   try {
-    const data = await loadDashboard(sb, studio, client, project, stage, range);
     const errors: string[] = [];
     const see = (t: Parameters<typeof canSee>[1]) => canSee(user.role, t);
-    const [keys, runs, plan, esc, proj, queue, pos, notes, compliance, emailEvidence, box, fc, bt, leak] = await Promise.all([
+    // Everything starts at once. The shared table reads (lines, stages, open invoices) are cached per request in
+    // lib/data, so the dashboard, plan, forecast, leakage and compliance loaders share one read of each.
+    const dataP = loadDashboard(sb, studio, client, project, stage, range);
+    const [data, keys, runs, plan, esc, proj, queue, pos, notes, compliance, emailEvidence, box, fc, bt, leak] = await Promise.all([
+      dataP,
       see("connect") ? safe(listKeys(), [] as KeyInfo[], errors, "Connect AI") : [],
       see("connect") || see("agents") ? safe(recentRuns(40) as Promise<Run[]>, [] as Run[], errors, "Call log") : [],
       see("plan") ? safe(fyPlan(sb, studio, client, project), null, errors, "Plan") : null,
@@ -52,10 +56,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       see("agents") ? safe(checkCodeCompliance(sb, { studio, client, project_number: project ?? undefined, limit: 12 }), [] as ComplianceItem[], errors, "Code compliance") : [],
       see("agents") ? safe(searchEmailEvidence(sb, { studio, project_number: project ?? undefined, limit: 12 }), [] as EmailCitation[], errors, "Email evidence") : [],
       see("agents") ? safe(inbox(sb), null, errors, "PO inbox") : null,
-      see("plan") ? safe(forecast(sb, studio).then(async (f) => { await snapshot(sb, f, user.email).catch(() => null); const { items, ...rest } = f; void items; return rest; }), null, errors, "Forecast") : null,
+      // The monthly forecast snapshot is written after the response is sent, so the page never waits on it.
+      see("plan") ? safe(forecast(sb, studio).then((f) => { after(() => snapshot(sb, f, user.email).catch(() => null)); const { items, ...rest } = f; void items; return rest; }), null, errors, "Forecast") : null,
       see("plan") ? safe(backtest(sb, studio), [], errors, "Backtest") : [],
       see("cash") ? safe(leakage(sb, studio, user.email, range), null, errors, "Leakage") : null,
     ]);
+    // The weekly leakage refresh also runs after the response; this page shows the last run's items.
+    if (leak?.due) after(() => refreshLeakage(sb, `${user.email} (weekly run)`).then(() => undefined).catch(() => undefined));
     const setupError = errors.length ? `Some sections need the latest SQL migrations (supabase/migrations): ${errors.join(" · ")}` : null;
     const fs = forRole(findings(data), user.role);   // each role's brief covers only its own areas
     const ruleText = ruleNarrative(fs);

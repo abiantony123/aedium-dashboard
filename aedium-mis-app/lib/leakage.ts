@@ -1,7 +1,7 @@
 // F4 · Leakage: a weekly, ranked list of money that is slipping, each item owned by a director and decided by a person.
 // Items are keyed so they survive re-runs; a decided item stays decided, an open item that no longer appears is resolved.
 import type { Db } from "./supabase/server";
-import { all, isActive, isSummaryRow, type Line, type Stage, type OpenInvoice } from "./data";
+import { all, isActive, isSummaryRow, type Line, type Stage, type OpenInvoice, LINE_COLS, STAGE_COLS, OPEN_COLS } from "./data";
 import { escalationOf } from "./plan";
 import { inRange, type Range } from "./period";
 import { assertCan } from "./rbac";
@@ -26,9 +26,9 @@ const lakh = (v: number) => `₹${(v / 1e5).toFixed(v >= 1e7 ? 0 : 2)} L`;
 async function candidates(sb: Db): Promise<Cand[]> {
   const today = IST();
   let [lines, stages, open] = await Promise.all([
-    all<Line>(sb, "project_lines", "id,row_no,sl_no,financial_year,project_number,client_name,project_name,studio,project_type,start_date,end_date,escalation_clause,split_value,billed_pct,billed_amount,yet_to_bill_amount,design_value,construction_value,status,project_stage,spoc"),
-    all<Stage>(sb, "v_stages", "id,project_number,studio,seq,sl_no,project_name,stage,pct,fee,billed_on,row_no,workflow_status,last_event_at,last_event_by"),
-    all<OpenInvoice>(sb, "v_open_invoices", "invoice_id,invoice_number,customer_name,project_name,project_number,studio,date,due_date,total,balance,days_overdue,bucket", "invoice_id"),
+    all<Line>(sb, "project_lines", LINE_COLS),
+    all<Stage>(sb, "v_stages", STAGE_COLS),
+    all<OpenInvoice>(sb, "v_open_invoices", OPEN_COLS, "invoice_id"),
   ]);
   const out: Cand[] = [];
   stages = stages.filter((s) => !isSummaryRow(s));
@@ -111,9 +111,12 @@ export async function refreshLeakage(sb: Db, by: string) {
   return { run_id: run.id, items: cands.length, new: fresh.length };
 }
 
+// Reads the latest run. Only the very first run happens inline; after that a run older than a week is flagged
+// `due`, and the page starts the weekly refresh after its response has been sent, so no page load waits for it.
 export async function leakage(sb: Db, studio: string | null, by: string, range: Range | null = null) {
   const { data: last } = await sb.from("leakage_runs").select("id,run_at,open_items,new_items,at_stake").order("id", { ascending: false }).limit(1).maybeSingle();
-  if (!last || Date.now() - Date.parse(last.run_at) > 7 * 86400000) await refreshLeakage(sb, `${by} (weekly run)`);
+  if (!last) await refreshLeakage(sb, `${by} (first run)`);
+  const due = !!last && Date.now() - Date.parse(last.run_at) > 7 * 86400000;
   const [{ data: items, error }, { data: run }] = await Promise.all([
     sb.from("leakage_items").select("*").order("amount", { ascending: false, nullsFirst: false }).limit(2000),
     sb.from("leakage_runs").select("id,run_at,open_items,new_items,at_stake").order("id", { ascending: false }).limit(1).single(),
@@ -143,6 +146,7 @@ export async function leakage(sb: Db, studio: string | null, by: string, range: 
     owners.set(i.owner, o);
   }
   return {
+    due,
     run, kinds: KINDS, byKind, ranged: !!range,
     kpi: { at_stake: open.reduce((a, i) => a + Number(i.amount ?? 0), 0), open: open.length, decided_week: decidedWeek.length, invoiced_after: invoicedAfter, median_days: times.length ? times[Math.floor(times.length / 2)] : null },
     items: open.slice(0, 200),
