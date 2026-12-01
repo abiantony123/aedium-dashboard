@@ -921,3 +921,74 @@ h3{font-size:18px;font-weight:400;margin:0}
 .a-row3{position:relative;z-index:1}
 .a-row1>*{position:relative;z-index:1}
 .a-row1>*:hover,.a-row1>*:focus-within,.a-row1>*:has(.bx-pop),.a-row1>*:has(.srow.open){z-index:4}
+
+/* Agents › Agents on duty: grouped by how each agent runs, with real last-use from the logs */
+.duty .ad-group{margin-top:18px}
+.duty .ad-group:first-of-type{margin-top:14px}
+.ad-head{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.ad-head b{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ad-head small{font-size:12.5px;color:var(--dim)}
+.duty .ad-row{height:auto;min-height:61px;padding:10px 15px;align-items:center}
+.ad-row .t small{line-height:1.35}
+.ad-row .ad-meta{color:var(--fg);opacity:.75;margin-top:2px}
+.ad-badge{color:var(--fg);white-space:nowrap}
+.ad-badge.off{color:var(--muted)}
+.ad-empty{margin:0;font-size:13.5px;color:var(--muted);padding:12px 14px;border:1px dashed var(--line);border-radius:14px}
+.ad-grow{height:auto;min-height:46px;padding:8px 16px;gap:12px}
+.ad-grow span{display:flex;flex-direction:column;min-width:0}
+.ad-grow small{font-size:12px;opacity:.8;line-height:1.3}
+.ad-grow b{white-space:nowrap}
+
+/* ===== Agents › Approvals layout =====
+   Row 1: approvals as a full-width 3-up card grid (buttons pinned to each card's foot, equal heights per row).
+   Row 2: Agents on duty (rules | on request side by side, scheduled as a strip) beside Accuracy gate + Done feed,
+   so both columns end at about the same height. Row 3: audit log. */
+.a-kpis{flex-wrap:wrap}
+.approve{min-height:0;margin-top:28px;padding:24px}
+.approve .cgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+.approve .acard{display:flex;flex-direction:column;min-width:0}
+.approve .acard h3{font-size:17px;line-height:1.3;margin-top:12px}
+.approve .acard p{font-size:14px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.approve .acard .ev{margin-top:12px;font-size:13px}
+.approve .acard .abtns{margin-top:auto;padding-top:12px}
+.ag-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:22px;margin-top:22px;align-items:stretch}
+.ag-side{display:grid;grid-template-rows:auto 1fr;gap:22px;min-width:0}
+.ag-side .done{display:flex;flex-direction:column}
+.duty{padding:24px}
+.duty .ad-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 18px;align-items:start}
+.duty .ad-cols .ad-group,.duty .ad-group:first-of-type{margin-top:14px}
+.duty .ad-scheduled{grid-column:1/-1}
+.duty .ad-scheduled .ad-head{flex-direction:row;align-items:baseline;gap:10px;margin-bottom:8px}
+.duty .ad-row{min-height:0;padding:10px 14px}
+.duty .ad-row .t b{font-size:15px}
+.duty .ad-row .t small{font-size:12.5px}
+.gate{padding:24px}
+.gate .ad-grow{margin-top:8px}
+.audit-card{margin-top:22px}
+
+@media (max-width:1100px){
+  .approve .cgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ag-row{grid-template-columns:minmax(0,1fr)}
+  .ag-side{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto;align-items:stretch}
+}
+@media (max-width:760px){
+  .approve{margin-top:18px;padding:18px 16px}
+  .approve .cgrid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .approve .acard p{-webkit-line-clamp:4}
+  .ag-row{gap:14px;margin-top:14px}
+  .ag-side{grid-template-columns:minmax(0,1fr);gap:14px}
+  .duty,.gate{padding:18px 16px}
+  .duty .ad-cols{grid-template-columns:minmax(0,1fr)}
+  .duty .ad-scheduled .ad-head{flex-direction:column;gap:2px}
+  .audit-card{margin-top:14px}
+}
+/* Phone: approvals swipe sideways (one card and a peek of the next); agent rows drop the long description. */
+@media (max-width:760px){
+  .approve .cgrid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:14px -16px 0;padding:0 16px 6px;scrollbar-width:none}
+  .approve .cgrid::-webkit-scrollbar{display:none}
+  .approve .cgrid>*{flex:0 0 86%;scroll-snap-align:start}
+  .duty .ad-row .t small:not(.ad-meta){display:none}
+  .duty .ad-row .ad-meta{margin-top:3px}
+  .duty .ad-row{padding:9px 12px}
+  .ad-head small{display:none}
+}

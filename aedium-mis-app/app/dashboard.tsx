@@ -28,6 +28,7 @@ import TrendCard from "./trendcard";
 import DateRange from "./daterange";
 import type { Range } from "@/lib/period";
 import type { inbox as inboxFn } from "@/lib/inbox";
+import { AGENT_DEFS, type AgentStatus, type AgentKind } from "@/lib/agents/agent-defs";
 import type { Forecast as ForecastT } from "@/lib/forecast";
 import type { Leakage } from "@/lib/leakage";
 import Bell from "./bell";
@@ -67,16 +68,17 @@ type Props = {
   notifications: { id: number; title: string; body: string | null; tab: string | null; created_at: string; read_at: string | null }[];
   compliance: ComplianceItem[]; emailEvidence: EmailCitation[];
   inbox: Awaited<ReturnType<typeof inboxFn>> | null; forecast: Omit<ForecastT, "items"> | null; backtest: { month: string; forecast: number; actual: number | null }[]; leakage: Leakage | null;
+  agentStatus: AgentStatus | null;
 };
 // Sub-pages per tab (hash #tab/sub); the first is the default.
 const SUBS: Partial<Record<Tab, [string, string][]>> = {
   cash: CASH_TABS,
   plan: [["outlook", "Outlook"], ["forecast", "Forecast"], ["projection", "Monthly projection"]],
-  agents: [["approvals", "Approvals"], ["po-intake", "PO intake"], ["activity", "Activity"]],
+  agents: [["approvals", "Approvals"], ["po-intake", "PO intake"], ["activity", "Agent Logs"]],
 };
 type Ins = { narrative: NarrativeT; source: "llm" | "rules"; generated_at: string | null; loading: boolean };
 
-export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, origin, keys, runs, setupError, findings, ruleText, plan, escalations: esc, projection: proj, month: projMonth, financeQueue: fq, pos, notifications, compliance, emailEvidence, inbox: box, forecast: fc, backtest: bt, leakage: leak }: Props) {
+export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, origin, keys, runs, setupError, findings, ruleText, plan, escalations: esc, projection: proj, month: projMonth, financeQueue: fq, pos, notifications, compliance, emailEvidence, inbox: box, forecast: fc, backtest: bt, leakage: leak, agentStatus }: Props) {
   // The client catalog loads after the page paints (once, and again only when the data stamp changes).
   const [clients, setClients] = useState<ClientNode[]>([]);
   useEffect(() => {
@@ -85,6 +87,10 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
     return () => { live = false; };
   }, [dRaw.treeStamp]);
   const d = useMemo(() => ({ ...dRaw, clients }), [dRaw, clients]);
+  // Agents tab header: real counts, not typed-in figures.
+  const waitingCount = [dRaw.agents.collection, dRaw.agents.invoiceTrigger, dRaw.agents.contractWatch].filter(Boolean).length
+    + (pos.some((p) => p.status === "pending_review") ? 1 : 0) + (compliance.some((x) => x.review_status === "pending") ? 1 : 0);   // one per approval card with an action
+  const usedThisWeek = (agentStatus?.agents ?? []).filter((a) => a.uses7d > 0).length;
   const TABS = tabs;
   const NAV = tabs.filter((t) => t !== "connect");
   const show = (t: Tab) => TABS.includes(t);
@@ -832,106 +838,12 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
         <PoInbox box={box} role={role} run={run} pending={pending} toast={setToast} />
       </main>}
       {show("agents") && <main className="screen hero" hidden={tab !== "agents" || sub !== "activity"}>
-        <div className="eyebrow">Agents · activity</div>
+        <div className="eyebrow">Agents · logs</div>
         <h1>What the agents did, <em>and what they skipped.</em></h1>
-        <PoActivity box={box} />
-      </main>}
-      <main className="screen hero" hidden={tab !== "agents" || sub !== "approvals" || !show("agents")}>
-        <div className="eyebrow">Agent desk · {plural([d.agents.collection, d.agents.invoiceTrigger, d.agents.contractWatch].filter(Boolean).length, "action")} waiting · 9 agents active</div>
-        <div className="b-head">
-          <h1>The agents did the chasing. <em>You approve.</em></h1>
-          <div className="acts">{show("connect") && <a className="pill pink" href="#connect">Connect AI · API keys</a>}</div>
-        </div>
-        <div className="a-kpis num">
-          <div><div className="big">{inr(k.outstanding)}</div><div className="biglbl">Outstanding</div></div>
-          <div><div className="big">{inr(k.late)}</div><div className="biglbl">Late</div></div>
-          <div><div className="big">9 / 9</div><div className="biglbl">Agents active (UI + MCP)</div></div>
-        </div>
-        <div className="c-grid">
-          <section className="card approve">
-            <div className="dhead"><h2>Awaiting your approval</h2><div className="acts"><a className="pill" href="#cash">Value at risk</a><a className="pill" href="#connect">API keys</a></div></div>
-            <div className="cgrid">
-              {d.agents.collection ? (
-                <article className="acard"><div className="dmeta"><span className="tag t-pink">Collections</span><span>{inr(d.agents.collection.balance)} · {d.agents.collection.days_overdue} days</span></div>
-                  <h3>Send a reminder for {d.agents.collection.invoice_number}</h3><p>{d.agents.collection.project_name ?? d.agents.collection.customer_name}. Oldest open invoice, due {niceDate(d.agents.collection.due_date)} on 30-day terms.</p>
-                  <div className="ev">Evidence: Zoho Books ageing, {d.agents.collection.invoice_number}</div>
-                  <Buttons primary="Approve and send" allowed={can(role, "agent.collections")} pending={pending} onPrimary={() => run(decide({ agent: "collections", ref: d.agents.collection!.invoice_number, decision: "approved" }))} onDismiss={() => run(decide({ agent: "collections", ref: d.agents.collection!.invoice_number, decision: "dismissed" }))} onEdit={() => openDraft("collections", d.agents.collection!.invoice_number)} />
-                </article>) : <Empty agent="Collections" tone="t-pink" text="No overdue invoice is waiting for a reminder." />}
-              {d.agents.invoiceTrigger ? (
-                <article className="acard"><div className="dmeta"><span className="tag t-blue">Invoice trigger</span><span>{inr(d.agents.invoiceTrigger.fee)} billable</span></div>
-                  <h3>Raise the invoice for {d.agents.invoiceTrigger.label} · {shorten(d.agents.invoiceTrigger.stage, 40)}</h3><p>{d.agents.invoiceTrigger.studio}. Stage marked {d.agents.invoiceTrigger.workflow_status === "client_approved" ? "approved by the client" : "complete"} {ago(d.agents.invoiceTrigger.last_event_at, d.today) || "in the tracker"}. No billed date is recorded yet.</p>
-                  <div className="ev">Evidence: Billing Stages row {d.agents.invoiceTrigger.row_no}, {d.agents.invoiceTrigger.project_number}</div>
-                  <Buttons primary="Send to Finance" allowed={can(role, "agent.invoice_trigger")} pending={pending} onPrimary={() => run(decide({ agent: "invoice_trigger", ref: String(d.agents.invoiceTrigger!.id), decision: "approved" }))} onDismiss={() => run(decide({ agent: "invoice_trigger", ref: String(d.agents.invoiceTrigger!.id), decision: "dismissed" }))} onEdit={() => openDraft("invoice_trigger", String(d.agents.invoiceTrigger!.id))} />
-                </article>) : <Empty agent="Invoice trigger" tone="t-blue" text="No completed stage is waiting for an invoice." />}
-              {d.agents.contractWatch ? (
-                <article className="acard"><div className="dmeta"><span className="tag t-amber">Contract watch</span><span>{d.agents.contractWatch.days < 0 ? "Lapsed" : "Lapses"} {niceDate(d.agents.contractWatch.end_date)}</span></div>
-                  <h3>Start the extension for {d.agents.contractWatch.client_name ?? d.agents.contractWatch.project_number}</h3><p>{d.agents.contractWatch.studio}. Validity {d.agents.contractWatch.days < 0 ? `ended ${-d.agents.contractWatch.days} days ago` : d.agents.contractWatch.days === 0 ? "ends today" : `ends in ${d.agents.contractWatch.days} days`} and {inr(d.agents.contractWatch.yet_to_bill_amount)} remains billable.{d.agents.contractWatch.escalation_clause ? ` Escalation: ${d.agents.contractWatch.escalation_clause}.` : ""}</p>
-                  <div className="ev">Evidence: Summary row {d.agents.contractWatch.row_no}, {d.agents.contractWatch.project_number}</div>
-                  <Buttons primary="Draft extension" allowed={can(role, "agent.contract_watch")} pending={pending} onPrimary={() => run(decide({ agent: "contract_watch", ref: String(d.agents.contractWatch!.row_no), decision: "approved" }))} onDismiss={() => run(decide({ agent: "contract_watch", ref: String(d.agents.contractWatch!.row_no), decision: "dismissed" }))} onEdit={() => openDraft("contract_watch", String(d.agents.contractWatch!.row_no))} />
-                </article>) : <Empty agent="Contract watch" tone="t-amber" text="No contract with billing left ends in the next 60 days." />}
-              {(() => { const n = pos.filter((p) => p.status === "pending_review").length; return <article className="acard"><div className="dmeta"><span className="tag" style={{ color: "var(--fg)" }}>Extraction</span><span>{n ? `${n} to review` : "Clear"}</span></div><h3>{n ? `Review ${plural(n, "staged PO")}` : "No POs waiting"}</h3><p>{n ? "An assistant extracted these from Outlook, a folder or an attachment. Check the numbers, then approve them into the tracker." : "Ask Claude, ChatGPT or Gemini (via Connect AI) to read a PO and stage it. It appears here for review."}</p>{n > 0 && <div className="abtns"><a className="pill solid" href="#agents/po-intake">Open PO intake</a></div>}</article>; })()}
-              {(() => {
-                const ev = emailEvidence[0];
-                if (!ev) return <Empty agent="Email evidence" tone="t-blue" text="No project email citations found in this filter." />;
-                return (
-                  <article className="acard">
-                    <div className="dmeta"><span className="tag t-blue">Email evidence</span><span>{ev.date}</span></div>
-                    <h3>{ev.subject}</h3>
-                    <p>{ev.excerpt}</p>
-                    <div className="ev">Source: {ev.from} → {ev.to} ({ev.source})</div>
-                    <div className="abtns">
-                      <button className="pill" onClick={() => navigator.clipboard?.writeText(`${ev.subject} (${ev.from}, ${ev.date}): "${ev.excerpt}"`).then(() => setToast("Citation copied"), () => setToast("Copy failed"))}>Copy citation</button>
-                    </div>
-                  </article>
-                );
-              })()}
-              {(() => {
-                const item = compliance.find((x) => x.review_status === "pending") ?? compliance[0];
-                if (!item) return <Empty agent="Code compliance" tone="t-amber" text="No active project lines to check in this filter." />;
-                const passed = item.checks.filter((c) => c.status === "pass").length;
-                return (
-                  <article className="acard">
-                    <div className="dmeta"><span className="tag t-amber">Code compliance</span><span>{item.review_status === "approved" ? "Verified" : item.review_status === "flagged" ? "Flagged" : `${passed}/${item.checks.length} passed`}</span></div>
-                    <h3>NBC &amp; bye-law check · {item.client_name ?? item.project_number}</h3>
-                    <p>{item.project_name ?? item.project_number} ({item.studio ?? "—"}). {item.checks.map((c) => `${c.rule.split("·")[0].trim()}: ${c.status}`).join(" · ")}.</p>
-                    <div className="ev">Evidence: Summary row {item.row_no}, {item.project_number} · {item.location ?? "India"}</div>
-                    <div className="abtns">
-                      {can(role, "agent.contract_watch") && item.review_status !== "approved" && (
-                        <button className="pill solid" disabled={pending} onClick={() => run(runComplianceDecision({ row_no: item.row_no, decision: "approved" }))}>Verify compliance</button>
-                      )}
-                      <button className="pill" onClick={() => setShowCompliance(true)}>Inspect checklist</button>
-                    </div>
-                  </article>
-                );
-              })()}
-            </div>
-          </section>
-          <div className="c-right">
-            <section className="card duty">
-              <h2>Agents on duty</h2>
-              <div className="rows" style={{ marginTop: 16 }}>
-                {[
-                  ["Collections", "Ageing watch, reminder drafts", "Active", "var(--green)"],
-                  ["Invoice trigger", "Stage complete to Finance", "Active", "var(--green)"],
-                  ["Contract watch", "Expiry and escalation alerts", "Active", "var(--green)"],
-                  ["Work-order extraction", "Via Claude / ChatGPT / Codex, rule-checked", "Active", "var(--green)"],
-                  ["Email evidence", "Cites source emails & client sign-offs", "Active", "var(--green)"],
-                  ["Code compliance", "NBC 2016 & municipal bye-law checks", "Active", "var(--green)"],
-                  ["Finance", "Queue, Zoho invoices & TDS payments", "Active", "var(--green)"],
-                  ["Planning", "FY targets, construction schedule & projections", "Active", "var(--green)"],
-                  ["Aedium analyst", "Order book, studio & tracker Q&A", "Active", "var(--green)"],
-                ].map(([n, s, st, c]) => (
-                  <div className="drow" key={n}><i className="dot" style={{ background: c }} /><div className="t"><b>{n}</b><small>{s}</small></div><span className="tag" style={{ color: "var(--fg)" }}>{st}</span></div>
-                ))}
-              </div>
-            </section>
-            <section className="gate">
-              <h2>Accuracy gate</h2>
-              <p>Agents act on extracted data only above the agreed threshold.</p>
-              <div className="grow"><span>Work-order extraction</span><b>98.4% / 98%</b></div>
-              <div className="grow"><span>Invoice-to-stage matching</span><b>96.2% / 95%</b></div>
-              <div className="grow"><span>Email answers with a source</span><b>96.8% / 95%</b></div>
-            </section>
+        <div className="ag-row">
+          <AgentsOnDuty st={agentStatus} queues={{ collections: d.queues.collections.length, invoice_trigger: d.queues.invoice_trigger.length, contract_watch: d.queues.contract_watch.length, finance: fq.length }} />
+          <div className="ag-side">
+            <AccuracyGate st={agentStatus} />
             <section className="card done">
               <h2>Done without you</h2>
               {(() => {
@@ -993,6 +905,78 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
             </section>
           );
         })()}
+        <PoActivity box={box} />
+      </main>}
+      <main className="screen hero" hidden={tab !== "agents" || sub !== "approvals" || !show("agents")}>
+        <div className="eyebrow">Agent desk · {plural(waitingCount, "action")} waiting{agentStatus ? ` · ${usedThisWeek} of ${AGENT_DEFS.length} agents used this week` : ""}</div>
+        <div className="b-head">
+          <h1>The agents did the chasing. <em>You approve.</em></h1>
+          <div className="acts">{show("connect") && <a className="pill pink" href="#connect">Connect AI · API keys</a>}</div>
+        </div>
+        <div className="a-kpis num">
+          <div><div className="big">{inr(k.outstanding)}</div><div className="biglbl">Outstanding</div></div>
+          <div><div className="big">{inr(k.late)}</div><div className="biglbl">Late</div></div>
+          <div><div className="big">{waitingCount}</div><div className="biglbl">Waiting for you</div></div>
+          {agentStatus && <div><div className="big">{usedThisWeek} / {AGENT_DEFS.length}</div><div className="biglbl">Agents used this week</div></div>}
+        </div>
+        <section className="card approve">
+            <div className="dhead"><h2>Awaiting your approval</h2><div className="acts"><a className="pill" href="#cash">Value at risk</a><a className="pill" href="#connect">API keys</a></div></div>
+            <div className="cgrid">
+              {d.agents.collection ? (
+                <article className="acard"><div className="dmeta"><span className="tag t-pink">Collections</span><span>{inr(d.agents.collection.balance)} · {d.agents.collection.days_overdue} days</span></div>
+                  <h3>Send a reminder for {d.agents.collection.invoice_number}</h3><p>{d.agents.collection.project_name ?? d.agents.collection.customer_name}. Oldest open invoice, due {niceDate(d.agents.collection.due_date)} on 30-day terms.</p>
+                  <div className="ev">Evidence: Zoho Books ageing, {d.agents.collection.invoice_number}</div>
+                  <Buttons primary="Approve and send" allowed={can(role, "agent.collections")} pending={pending} onPrimary={() => run(decide({ agent: "collections", ref: d.agents.collection!.invoice_number, decision: "approved" }))} onDismiss={() => run(decide({ agent: "collections", ref: d.agents.collection!.invoice_number, decision: "dismissed" }))} onEdit={() => openDraft("collections", d.agents.collection!.invoice_number)} />
+                </article>) : <Empty agent="Collections" tone="t-pink" text="No overdue invoice is waiting for a reminder." />}
+              {d.agents.invoiceTrigger ? (
+                <article className="acard"><div className="dmeta"><span className="tag t-blue">Invoice trigger</span><span>{inr(d.agents.invoiceTrigger.fee)} billable</span></div>
+                  <h3>Raise the invoice for {d.agents.invoiceTrigger.label} · {shorten(d.agents.invoiceTrigger.stage, 40)}</h3><p>{d.agents.invoiceTrigger.studio}. Stage marked {d.agents.invoiceTrigger.workflow_status === "client_approved" ? "approved by the client" : "complete"} {ago(d.agents.invoiceTrigger.last_event_at, d.today) || "in the tracker"}. No billed date is recorded yet.</p>
+                  <div className="ev">Evidence: Billing Stages row {d.agents.invoiceTrigger.row_no}, {d.agents.invoiceTrigger.project_number}</div>
+                  <Buttons primary="Send to Finance" allowed={can(role, "agent.invoice_trigger")} pending={pending} onPrimary={() => run(decide({ agent: "invoice_trigger", ref: String(d.agents.invoiceTrigger!.id), decision: "approved" }))} onDismiss={() => run(decide({ agent: "invoice_trigger", ref: String(d.agents.invoiceTrigger!.id), decision: "dismissed" }))} onEdit={() => openDraft("invoice_trigger", String(d.agents.invoiceTrigger!.id))} />
+                </article>) : <Empty agent="Invoice trigger" tone="t-blue" text="No completed stage is waiting for an invoice." />}
+              {d.agents.contractWatch ? (
+                <article className="acard"><div className="dmeta"><span className="tag t-amber">Contract watch</span><span>{d.agents.contractWatch.days < 0 ? "Lapsed" : "Lapses"} {niceDate(d.agents.contractWatch.end_date)}</span></div>
+                  <h3>Start the extension for {d.agents.contractWatch.client_name ?? d.agents.contractWatch.project_number}</h3><p>{d.agents.contractWatch.studio}. Validity {d.agents.contractWatch.days < 0 ? `ended ${-d.agents.contractWatch.days} days ago` : d.agents.contractWatch.days === 0 ? "ends today" : `ends in ${d.agents.contractWatch.days} days`} and {inr(d.agents.contractWatch.yet_to_bill_amount)} remains billable.{d.agents.contractWatch.escalation_clause ? ` Escalation: ${d.agents.contractWatch.escalation_clause}.` : ""}</p>
+                  <div className="ev">Evidence: Summary row {d.agents.contractWatch.row_no}, {d.agents.contractWatch.project_number}</div>
+                  <Buttons primary="Draft extension" allowed={can(role, "agent.contract_watch")} pending={pending} onPrimary={() => run(decide({ agent: "contract_watch", ref: String(d.agents.contractWatch!.row_no), decision: "approved" }))} onDismiss={() => run(decide({ agent: "contract_watch", ref: String(d.agents.contractWatch!.row_no), decision: "dismissed" }))} onEdit={() => openDraft("contract_watch", String(d.agents.contractWatch!.row_no))} />
+                </article>) : <Empty agent="Contract watch" tone="t-amber" text="No contract with billing left ends in the next 60 days." />}
+              {(() => { const n = pos.filter((p) => p.status === "pending_review").length; return <article className="acard"><div className="dmeta"><span className="tag" style={{ color: "var(--fg)" }}>Extraction</span><span>{n ? `${n} to review` : "Clear"}</span></div><h3>{n ? `Review ${plural(n, "staged PO")}` : "No POs waiting"}</h3><p>{n ? "An assistant extracted these from Outlook, a folder or an attachment. Check the numbers, then approve them into the tracker." : "Ask Claude, ChatGPT or Gemini (via Connect AI) to read a PO and stage it. It appears here for review."}</p>{n > 0 && <div className="abtns"><a className="pill solid" href="#agents/po-intake">Open PO intake</a></div>}</article>; })()}
+              {(() => {
+                const ev = emailEvidence[0];
+                if (!ev) return <Empty agent="Email evidence" tone="t-blue" text="No project email citations found in this filter." />;
+                return (
+                  <article className="acard">
+                    <div className="dmeta"><span className="tag t-blue">Email evidence</span><span>{ev.date}</span></div>
+                    <h3>{ev.subject}</h3>
+                    <p>{ev.excerpt}</p>
+                    <div className="ev">Source: {ev.from} → {ev.to} ({ev.source})</div>
+                    <div className="abtns">
+                      <button className="pill" onClick={() => navigator.clipboard?.writeText(`${ev.subject} (${ev.from}, ${ev.date}): "${ev.excerpt}"`).then(() => setToast("Citation copied"), () => setToast("Copy failed"))}>Copy citation</button>
+                    </div>
+                  </article>
+                );
+              })()}
+              {(() => {
+                const item = compliance.find((x) => x.review_status === "pending") ?? compliance[0];
+                if (!item) return <Empty agent="Code compliance" tone="t-amber" text="No active project lines to check in this filter." />;
+                const passed = item.checks.filter((c) => c.status === "pass").length;
+                return (
+                  <article className="acard">
+                    <div className="dmeta"><span className="tag t-amber">Code compliance</span><span>{item.review_status === "approved" ? "Verified" : item.review_status === "flagged" ? "Flagged" : `${passed}/${item.checks.length} passed`}</span></div>
+                    <h3>NBC &amp; bye-law check · {item.client_name ?? item.project_number}</h3>
+                    <p>{item.project_name ?? item.project_number} ({item.studio ?? "—"}). {item.checks.map((c) => `${c.rule.split("·")[0].trim()}: ${c.status}`).join(" · ")}.</p>
+                    <div className="ev">Evidence: Summary row {item.row_no}, {item.project_number} · {item.location ?? "India"}</div>
+                    <div className="abtns">
+                      {can(role, "agent.contract_watch") && item.review_status !== "approved" && (
+                        <button className="pill solid" disabled={pending} onClick={() => run(runComplianceDecision({ row_no: item.row_no, decision: "approved" }))}>Verify compliance</button>
+                      )}
+                      <button className="pill" onClick={() => setShowCompliance(true)}>Inspect checklist</button>
+                    </div>
+                  </article>
+                );
+              })()}
+            </div>
+          </section>
       </main>
 
       {/* ================= ASK ================= */}
@@ -1431,5 +1415,76 @@ function MarkStage({ stages, pending, onClose, onSave }: { stages: Dash["openSta
       </select>
       <div className="row"><button type="button" className="pill" onClick={onClose}>Cancel</button><button className="pill pink" disabled={!chosen || pending}>Mark complete</button></div>
     </form>
+  );
+}
+
+// Agents tab: what each agent really is and when it was last used, from the call and decision logs. Rules refresh on
+// every page load; on-request agents run only when someone asks in the Ask tab or an AI client over MCP.
+const KIND_HEAD: Record<AgentKind, [string, string]> = {
+  rule: ["Automatic rules", "Recalculated on every page load"],
+  on_request: ["AI agents on request", "Run when someone asks in Ask or an AI client"],
+  scheduled: ["Scheduled agents", "Run on their own"],
+};
+function sinceLabel(at: string | null) {
+  if (!at) return null;
+  const mins = Math.round((Date.now() - Date.parse(at)) / 60000);
+  if (mins < 60) return `${Math.max(1, mins)} min ago`;
+  if (mins < 1440) return `${Math.round(mins / 60)} h ago`;
+  return `${Math.round(mins / 1440)} d ago`;
+}
+function AgentsOnDuty({ st, queues }: { st: AgentStatus | null; queues: Record<string, number> }) {
+  const byId = new Map((st?.agents ?? []).map((a) => [a.id, a]));
+  const extra: Record<string, string | undefined> = {
+    collections: `${queues.collections} overdue`, invoice_trigger: `${queues.invoice_trigger} waiting`, contract_watch: `${queues.contract_watch} to review`,
+    finance: `${queues.finance} in queue`, po_intake: st ? `${st.poPending} in inbox` : undefined,
+  };
+  return (
+      <section className="card duty">
+        <h2>Agents on duty</h2>
+        {!st && <p className="note" style={{ marginTop: 10 }}>Agent activity could not be loaded.</p>}
+        <div className="ad-cols">
+        {(["rule", "on_request", "scheduled"] as AgentKind[]).map((k) => {
+          const defs = AGENT_DEFS.filter((d) => d.kind === k);
+          return (
+            <div key={k} className={`ad-group ad-${k}`}>
+              <div className="ad-head"><b>{KIND_HEAD[k][0]}</b><small>{KIND_HEAD[k][1]}</small></div>
+              {defs.length === 0 ? <p className="ad-empty">None yet. The collection agent is planned as the first one to run on a schedule.</p> : (
+                <div className="rows">
+                  {defs.map((d) => {
+                    const a = byId.get(d.id);
+                    const last = sinceLabel(a?.lastAt ?? null);
+                    const fresh = !!a?.lastAt && Date.now() - Date.parse(a.lastAt) < 7 * 86400000;
+                    const badge = k === "rule" ? "Live" : last ? (fresh ? `Used ${last}` : `Idle ${last.replace(" ago", "")}`) : "Not used yet";
+                    const on = k === "rule" || fresh;
+                    const meta = [extra[d.id], last ? `last ${k === "rule" ? "decision" : "use"} ${last}${a?.lastBy ? ` by ${a.lastBy}` : ""}` : k === "rule" ? "no decisions yet" : null, a?.uses30d ? `${a.uses30d} in 30 d` : null].filter(Boolean).join(" · ");
+                    return (
+                      <div className="drow ad-row" key={d.id} title={d.what}>
+                        <i className="dot" style={{ background: on ? "var(--green)" : "var(--dim)" }} />
+                        <div className="t"><b>{d.name}</b><small>{d.what}</small>{meta && <small className="ad-meta">{meta}</small>}</div>
+                        <span className={`tag ad-badge${on ? "" : " off"}`}>{badge}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        </div>
+      </section>
+  );
+}
+function AccuracyGate({ st }: { st: AgentStatus | null }) {
+  return (
+      <section className="gate">
+        <h2>Accuracy gate</h2>
+        <p>Measured from the data. Agents act on extracted data only above the target.</p>
+        {(st?.accuracy ?? []).map((x) => (
+          <div className="grow ad-grow" key={x.label} title={x.note}>
+            <span>{x.label}<small>{x.value == null ? x.note : `${x.sample} ${x.unit}${x.sample === 1 ? "" : "s"} · ${x.note}`}</small></span>
+            <b>{x.value == null ? "Not measured" : `${(x.value * 100).toFixed(1)}%`} / {Math.round(x.target * 100)}%</b>
+          </div>
+        ))}
+      </section>
   );
 }

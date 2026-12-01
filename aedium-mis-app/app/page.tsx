@@ -14,6 +14,7 @@ import { checkCodeCompliance, searchEmailEvidence, type ComplianceItem, type Ema
 import { inbox } from "@/lib/inbox";
 import { forecast, snapshot, backtest } from "@/lib/forecast";
 import { leakage, refreshLeakage } from "@/lib/leakage";
+import { agentStatus } from "@/lib/agents/status";
 import { parseRange } from "@/lib/period";
 import Dashboard from "./dashboard";
 import type { Run } from "./connect";
@@ -43,7 +44,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     // Everything starts at once. The shared table reads (lines, stages, open invoices) are cached per request in
     // lib/data, so the dashboard, plan, forecast, leakage and compliance loaders share one read of each.
     const dataP = loadDashboard(sb, studio, client, project, stage, range);
-    const [data, keys, runs, plan, esc, proj, queue, pos, notes, compliance, emailEvidence, box, fc, bt, leak] = await Promise.all([
+    const [data, keys, runs, plan, esc, proj, queue, pos, notes, compliance, emailEvidence, box, fc, bt, leak, agents] = await Promise.all([
       dataP,
       see("connect") ? safe(listKeys(), [] as KeyInfo[], errors, "Connect AI") : [],
       see("connect") || see("agents") ? safe(recentRuns(40) as Promise<Run[]>, [] as Run[], errors, "Call log") : [],
@@ -60,6 +61,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       see("plan") ? safe(forecast(sb, studio).then((f) => { after(() => snapshot(sb, f, user.email).catch(() => null)); const { items, ...rest } = f; void items; return rest; }), null, errors, "Forecast") : null,
       see("plan") ? safe(backtest(sb, studio), [], errors, "Backtest") : [],
       see("cash") ? safe(leakage(sb, studio, user.email, range), null, errors, "Leakage") : null,
+      see("agents") ? safe(agentStatus(sb), null, errors, "Agent status") : null,
     ]);
     // The weekly leakage refresh also runs after the response; this page shows the last run's items.
     if (leak?.due) after(() => refreshLeakage(sb, `${user.email} (weekly run)`).then(() => undefined).catch(() => undefined));
@@ -84,7 +86,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         keys={keys} runs={runs} setupError={setupError} findings={fs} ruleText={ruleText}
         plan={plan} escalations={esc} projection={proj} month={month} financeQueue={queue} pos={pos} notifications={notes}
         compliance={compliance} emailEvidence={emailEvidence}
-        inbox={box} forecast={fc} backtest={bt} leakage={leak} />
+        inbox={box} forecast={fc} backtest={bt} leakage={leak} agentStatus={agents} />
     );
   } catch (e) {
     return (
