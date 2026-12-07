@@ -75,7 +75,9 @@ body.aurora .icon,
 body.aurora .ask-btn,
 body.aurora .askp-panel,
 body.aurora .bell-pop,
-body.aurora .me-pop{
+body.aurora .me-pop,
+body.aurora .ab-kpi,
+body.aurora .ab-findings{
   background:linear-gradient(180deg,rgba(34,24,70,.50),rgba(16,11,34,.50));
   border-color:rgba(255,255,255,.09);
   -webkit-backdrop-filter:blur(18px) saturate(140%);
@@ -86,6 +88,11 @@ body.aurora .icon,body.aurora .ask-btn{box-shadow:inset 0 1px 0 rgba(255,255,255
 body.aurora .icon:hover,body.aurora .ask-btn:hover{background:rgba(255,255,255,.08)}
 /* popovers sit over busy content, so make them more opaque */
 body.aurora .bell-pop,body.aurora .me-pop{background:rgba(20,14,42,.92)}
+
+/* daily brief: keep the dashed "no data" tile and the cyan link and chip treatment */
+body.aurora .ab-kpi.gap{border-color:rgba(255,255,255,.18);border-style:dashed}
+body.aurora .ab-item{border-top-color:rgba(255,255,255,.08)}
+body.aurora .ab-track{background:rgba(255,255,255,.08)}
 
 /* brief card: drop the lime fill, keep everything else */
 body.aurora .brief{
@@ -109,8 +116,9 @@ body.aurora .subtabs a[aria-current="page"] .cnt.pink,body.aurora .cx-tabs a.on 
 /* buttons: solid cyan for primary, cyan outline for secondary */
 body.aurora .pill{border-color:rgba(53,224,242,.42);color:#D9FBFF}
 body.aurora .pill:hover{background:rgba(53,224,242,.08)}
-body.aurora .pill.pink,body.aurora .kpill.pink,body.aurora .drp-apply,body.aurora .cp-send{background:#35E0F2;border-color:#35E0F2;color:#04131A}
-body.aurora .pill.pink:hover{background:#5BE8F6}
+body.aurora .pill.pink,body.aurora .kpill.pink,body.aurora .drp-apply,body.aurora .cp-send,body.aurora .pill.solid{background:#35E0F2;border-color:#35E0F2;color:#04131A}
+body.aurora .pill.pink:hover,body.aurora .pill.solid:hover:not(:disabled){background:#5BE8F6;border-color:#5BE8F6}
+body.aurora .pill.solid:disabled{opacity:.5;cursor:default}
 body.aurora .avatar{background:#35E0F2;color:#04131A}
 body.aurora .ask-btn.on{background:#35E0F2;color:#04131A}
 body.aurora .cash-bar .acts > button.pill,body.aurora .cash-bar .acts > span.pill{border-color:transparent;color:var(--muted)}
@@ -134,6 +142,11 @@ body.aurora .lr-link{color:#4FE6F6}
 body.aurora .lr-pct b{color:#FF6F8A}
 body.aurora .lr-track i{background:#35E0F2}
 body.aurora .lr-tip{background:rgba(20,14,42,.94)}
+/* brief evidence pop-ups float over glass cards: solid, so the text behind never shows through */
+body.aurora .bx-pop{background:rgba(20,14,42,.97);border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(4,2,14,.6)}
+body.aurora .bx-row{background:rgba(255,255,255,.06)}
+body.aurora .spop{background:rgba(20,14,42,.97);border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(4,2,14,.6)}
+body.aurora .spop::after{background:rgba(20,14,42,1);border-color:rgba(255,255,255,.12)}
 
 /* Cash: highlight tiles and bars in cyan */
 body.aurora .cx-stage.hot,body.aurora .stage.hot{background:#35E0F2;border-color:#35E0F2;color:#04131A}
@@ -166,8 +179,14 @@ body.aurora dialog.sheet,body.aurora .f-modal .sheet{background:rgba(20,14,42,.9
 body.aurora dialog.sheet::backdrop{background:rgba(7,6,13,.6);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 body.aurora select option{background:#1C1636;color:#F5F3FF}
 
-/* ask panel: maximised backdrop picks up the violet */
-body.aurora .askp.is-max{background:rgba(7,6,13,.55)}
+/* Ask: nav tab gets the same violet pill as the active tab; spotlight is frosted glass over a dimmed page */
+body.aurora .tabs .tab-ask{color:#C9C4E6}
+body.aurora .tabs .tab-ask:hover{color:#fff}
+body.aurora .tabs .tab-ask.on{background:rgba(91,63,214,.55);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+body.aurora .tab-kbd,body.aurora .spot-esc{border-color:rgba(255,255,255,.16);color:#ABA6C8}
+body.aurora .spot{background:rgba(7,6,13,.55)}
+body.aurora .spot-panel{background:linear-gradient(180deg,rgba(30,22,62,.92),rgba(16,11,34,.94));border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 30px 90px rgba(4,2,14,.65)}
+body.aurora .spot .cp-head{border-bottom-color:rgba(255,255,255,.08)}
 
 /* browsers without backdrop-filter: make glass more opaque so text stays readable */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){

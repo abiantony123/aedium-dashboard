@@ -1,14 +1,12 @@
 "use client";
-// Brief › Trend + decisions (design "Trend + decisions card · build-ready"). One card, two tabs:
-//   Trend: monthly billing for the last 12 months (stage billed dates in the master tracker) with a least-squares
-//          trend line, 12 / 6 / 3-month range, clickable months, high / low marks, three small multiples and a
-//          details panel for the selected month.
-//   Three decisions: the brief's three decision cards (picked by rules, worded from the findings).
+// Brief › Billing trend: monthly billing for the last 12 months (stage billed dates in the master tracker) with a
+// least-squares trend line, 12 / 6 / 3-month range, clickable months, high / low marks, three small multiples and a
+// details panel for the selected month. A month that fell by half or more from the one before is flagged.
+// The decisions that used to sit in a second tab are the Brief's findings; they are not repeated here.
 // Hide / Show collapses it to one line; the choice is remembered on this device.
 import { useEffect, useMemo, useState } from "react";
 import type { Trend } from "@/lib/data";
 
-export type Decision = { key: string; tag: string; tone: string; meta: string; title: string; body: string; href: string; action: string };
 type Series = { key: string; label: string; values: number[]; color: string };
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -27,8 +25,7 @@ const slope = (b: number) => `${b >= 0 ? "+" : "−"}${money(b)} a month`;
 const niceMax = (m: number) => { if (m <= 0) return 1; const p = 10 ** Math.floor(Math.log10(m)); return [1, 1.5, 2, 2.5, 4, 5, 6, 8, 10].map((x) => x * p).find((x) => x >= m) ?? 10 * p; };
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
-export default function TrendCard({ trend, studio, decisions }: { trend: Trend; studio: string | null; decisions: Decision[] }) {
-  const [tab, setTab] = useState<"trend" | "dec">("trend");
+export default function TrendCard({ trend, studio, onAsk }: { trend: Trend; studio: string | null; onAsk?: (q: string) => void }) {
   const [hidden, setHidden] = useState(false);
   const [rng, setRng] = useState<12 | 6 | 3>(12);
   const [serKey, setSerKey] = useState<string | null>(null);
@@ -91,24 +88,30 @@ export default function TrendCard({ trend, studio, decisions }: { trend: Trend; 
     return { path: vals.map((val, i) => `${i ? "L" : "M"}${gx(i).toFixed(1)} ${gy(val).toFixed(1)}`).join(" "), fit: `M${gx(0)} ${gy(Math.max(0, ff.at(0))).toFixed(1)} L${gx(vals.length - 1)} ${gy(Math.max(0, ff.at(vals.length - 1))).toFixed(1)}`, b: ff.b };
   };
   const scopeLabel = studio ?? (series[0].key === "studio" ? `${series[0].label} (largest studio)` : ser.label);
-  const collapsed = `Hidden. ${ser.label} billed ${money(ser.values[11])} in ${mLong(trend.months[11])}; 12-month trend ${slope(f12.b)}. ${decisions.length} decision${decisions.length === 1 ? "" : "s"} pending.`;
+  const collapsed = `Hidden. ${ser.label} billed ${money(ser.values[11])} in ${mLong(trend.months[11])}; 12-month trend ${slope(f12.b)}.`;
+  // Sharpest month-on-month fall in the range, flagged only when billing at least halved.
+  let dropAt = -1;
+  for (let i = 1; i < n; i++) if (v[i - 1] > 0 && v[i] <= v[i - 1] * 0.5 && (dropAt < 0 || v[i - 1] - v[i] > v[dropAt - 1] - v[dropAt])) dropAt = i;
+  const recovered = dropAt > 0 ? (() => { let k = 0; for (let i = dropAt + 1; i < n && v[i] > v[i - 1]; i++) k++; return k; })() : 0;
 
   return (
-    <section className="card tc" aria-label="Trend and decisions">
+    <section className="card tc" aria-label="Billing trend">
       <div className="tc-top">
-        <div className="tc-tabs" role="tablist" aria-label="Panel view">
-          <button type="button" role="tab" aria-selected={tab === "trend"} className={tab === "trend" ? "on" : undefined} onClick={() => { setTab("trend"); setHidden(false); }}>Trend</button>
-          <button type="button" role="tab" aria-selected={tab === "dec"} className={tab === "dec" ? "on" : undefined} onClick={() => { setTab("dec"); setHidden(false); }}>Three decisions <span className="tc-n">{decisions.length}</span></button>
-        </div>
         <span className="tc-sel">{scopeLabel} · {mLong(trend.months[0])} to {mLong(trend.months[11])} · follows the studio selected above</span>
         <button type="button" className="tc-hide" aria-expanded={!hidden} onClick={toggleHide}>{hidden ? "Show ▾" : "Hide ▴"}</button>
       </div>
 
       {hidden && <p className="tc-collapsed">{collapsed}</p>}
 
-      {!hidden && tab === "trend" && (
+      {!hidden && (
         <div className="tc-body">
           <div className="tc-main">
+            {dropAt > 0 && (
+              <div className="tc-flag">
+                <span><b>Unusual drop in {mLong(lab[dropAt])}:</b> fell from {money(v[dropAt - 1])} in {mLabel(lab[dropAt - 1])} to {money(v[dropAt])}{dropAt === lo ? `, the lowest in ${span}` : ""}.{recovered >= 2 ? ` Up ${recovered} months in a row since.` : ""}</span>
+                {onAsk && <button type="button" className="tc-ask" onClick={() => onAsk(`Why did ${ser.label} billing drop in ${mLong(lab[dropAt])}?`)}>Ask why →</button>}
+              </div>
+            )}
             <div className="tc-head">
               <span className="tc-title">{ser.label} billing trend</span>
               <div className="tc-range" role="radiogroup" aria-label="Range">
@@ -139,7 +142,8 @@ export default function TrendCard({ trend, studio, decisions }: { trend: Trend; 
                 {series.map((s) => {
                   const vv = s.values.slice(off), sp = spark(vv), on = s.key === ser.key;
                   return (
-                    <button key={s.key} type="button" className={`tc-mult${on ? " on" : ""}`} style={{ ["--c" as string]: s.color }} aria-pressed={on} onClick={() => setSerKey(s.key)}>
+                    <button key={s.key} type="button" className={`tc-mult${on ? " on" : ""}`} style={{ ["--c" as string]: s.color }} aria-pressed={on} onClick={() => setSerKey(s.key)}
+                      aria-label={`Chart ${s.label}: ${money(sum(vv))} in range, ${slope(sp.b)}`}>
                       <span className="tc-mt"><span>{s.label}</span><span className={sp.b >= 0 ? "tc-good" : "tc-warn"}>{slope(sp.b)}</span></span>
                       <span className="tc-mv num">{money(sum(vv))} <small>in range</small></span>
                       <svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><path d={sp.path} fill="none" style={{ stroke: on ? selC(s.color) : quiet(s.color) }} strokeWidth="2" vectorEffect="non-scaling-stroke" /><path d={sp.fit} fill="none" stroke="var(--fit)" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" /></svg>
@@ -163,19 +167,6 @@ export default function TrendCard({ trend, studio, decisions }: { trend: Trend; 
             </div>
             <p className="tc-note">{note}</p>
           </aside>
-        </div>
-      )}
-
-      {!hidden && tab === "dec" && (
-        <div className="tc-decs">
-          {decisions.map((d) => (
-            <article key={d.key} className="tc-dec">
-              <div className="tc-dect"><span className={`tag ${d.tone}`}>{d.tag}</span><span>{d.meta}</span></div>
-              <h3>{d.title}</h3>
-              <p>{d.body}</p>
-              <a className="pill solid" href={d.href}>{d.action}</a>
-            </article>
-          ))}
         </div>
       )}
     </section>

@@ -1,0 +1,214 @@
+/* ===== Daily brief layout (from the "Aedium Brief" design system) =====
+   Structure, type and spacing only. Every colour is an app token (--fg, --muted, --surface, --line, --pink-text,
+   --amber, --green, --acc-*), so light, dark and the aurora glass theme all apply unchanged. */
+
+.ab-screen{max-width:1080px;margin:0 auto;padding:8px 0 24px;display:grid;gap:22px}
+.ab-screen .num,.ab-screen .v{font-variant-numeric:tabular-nums lining-nums}
+.ab-label{font:600 12px/16px var(--font-inter),var(--font);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+
+/* Header */
+.ab-headrow{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 24px;flex-wrap:wrap}
+.ab-header{display:grid;gap:8px;min-width:0;flex:1 1 520px}
+.ab-screen .ab-greet{margin:0;font:500 40px/44px var(--font);letter-spacing:-.01em;color:var(--fg)}
+.ab-screen .ab-greet span{color:var(--muted)}
+.ab-prov{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font:400 13px/18px var(--font-inter),var(--font);color:var(--muted)}
+.ab-fresh{display:inline-flex;align-items:center;gap:6px}
+.ab-dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+.ab-dot.stale{background:var(--amber)}
+.ab-side{display:grid;gap:12px;justify-items:end;flex:0 0 auto}
+.ab-side .drp{margin:0}
+.ab-progress{display:grid;gap:6px;min-width:200px}
+.ab-progress .row{display:flex;justify-content:space-between;gap:12px;font:500 13px/18px var(--font-inter),var(--font);color:var(--fg)}
+.ab-progress .row span{color:var(--muted);font-weight:400}
+.ab-track{height:6px;background:var(--raised);border-radius:999px;overflow:hidden}
+.ab-fill{height:100%;background:var(--green);border-radius:999px;transition:width .3s}
+
+
+/* KPI strip */
+.ab-section{display:grid;gap:12px}
+.ab-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ab-kpi{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:4px;align-content:start;min-width:0}
+.ab-kpi .k{font:500 13px/18px var(--font-inter),var(--font);color:var(--fg)}
+.ab-kpi .v{font:500 30px/36px var(--font);color:var(--fg);white-space:nowrap}
+.ab-kpi .p{font:400 12px/16px var(--font-inter),var(--font);color:var(--muted)}
+.ab-kpi.urgent .v{color:var(--pink-text)}
+.ab-kpi.gap{border-style:dashed;border-color:var(--border)}
+.ab-kpi.gap .v{color:var(--muted);font-size:22px}
+.ab-delta{font:600 12px/16px var(--font-inter),var(--font)}
+.ab-delta.up{color:var(--green)}
+.ab-delta.down{color:var(--pink-text)}
+.ab-portfolio{font:400 13px/18px var(--font-inter),var(--font);color:var(--muted)}
+.ab-portfolio b{color:var(--fg);font-weight:600}
+
+/* Priority tag (severity, always worded) */
+.ab-pri{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;border:1px solid currentColor;font:600 12px/16px var(--font-inter),var(--font)}
+.ab-pri.urgent{color:var(--pink-text);background:color-mix(in srgb,var(--pink-text) 12%,transparent)}
+.ab-pri.watch{color:var(--amber);background:color-mix(in srgb,var(--amber) 12%,transparent)}
+.ab-pri.fyi{color:var(--muted);background:transparent}
+
+/* Confidence (neutral, with its reason) */
+.ab-conf{display:inline-flex;align-items:center;gap:8px;font:400 12px/16px var(--font-inter),var(--font);color:var(--muted)}
+.ab-conf .bars{display:inline-flex;gap:2px;flex:none}
+.ab-conf .bars i{width:4px;height:11px;border-radius:1px;background:var(--border)}
+.ab-conf .bars i.on{background:var(--fg)}
+.ab-conf b{color:var(--fg);font-weight:600}
+
+/* Findings: one card, one row per finding (tag column | sentence, confidence + source, actions) */
+.ab-findings{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:6px 24px 8px;display:grid}
+.ab-findings-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap;padding:16px 0 12px}
+.ab-findings-head h2{margin:0}
+.ab-empty{margin:0;padding:8px 0 18px;font:400 15px/22px var(--font-inter),var(--font);color:var(--muted)}
+.ab-item{display:grid;grid-template-columns:112px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--line)}
+.ab-tagcol{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding-top:3px}
+.ab-body{display:grid;gap:10px;min-width:0}
+.ab-item .say{margin:0;font:400 17px/27px var(--font-inter),var(--font);color:var(--fg);max-width:72ch}
+.ab-item .say b{font-weight:600;font-variant-numeric:tabular-nums}
+.ab-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+.ab-folded{padding:12px 0}
+.ab-foldline{display:flex;align-items:center;gap:12px;font:400 13px/18px var(--font-inter),var(--font);color:var(--muted)}
+.ab-foldline .ab-btn{margin-left:auto}
+.ab-context{font:400 13px/18px var(--font-inter),var(--font);color:var(--muted);background:var(--raised);border-radius:10px;padding:8px 12px}
+.ab-context b{color:var(--fg);font-weight:600}
+.ab-src{font:400 12px/16px var(--font-inter),var(--font);color:var(--muted)}
+.ab-link{all:unset;cursor:pointer;color:var(--acc-text);font-weight:600;border-bottom:1px solid color-mix(in srgb,var(--acc-text) 40%,transparent)}
+.ab-link:hover,.ab-link[aria-expanded="true"]{border-bottom-color:var(--acc-text)}
+.ab-link:focus-visible{outline:2px solid var(--acc-text);outline-offset:2px;border-radius:2px}
+
+/* Actions */
+.ab-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ab-btn{font:600 13px/18px var(--font-inter),var(--font);padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--fg);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.ab-btn:hover{background:var(--hover)}
+.ab-btn.primary{background:var(--acc-fill);border-color:var(--acc-fill);color:var(--acc-ink)}
+.ab-btn.primary:hover{filter:brightness(1.08)}
+.ab-btn.ghost{border-color:transparent;color:var(--muted);padding-left:8px;padding-right:8px}
+.ab-btn.ghost:hover{color:var(--fg)}
+.ab-btn:focus-visible{outline:2px solid var(--acc-text);outline-offset:2px}
+.ab-approve{display:inline-flex;align-items:center;padding:6px 12px;border-radius:10px;background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--amber);font:600 12px/16px var(--font-inter),var(--font)}
+.ab-feedback{margin-left:auto;display:flex;gap:2px}
+
+/* More detail: Since yesterday beside Late receivables (equal height), trend full width below */
+.ab-more{margin-top:8px}
+.ab-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
+.ab-pair.solo{grid-template-columns:1fr}
+.ab-pair>.card{margin:0;min-width:0}
+.ab-screen .a-row2{margin-top:0}
+
+@media (max-width:900px){
+  .ab-pair{grid-template-columns:1fr}
+  .ab-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ab-side{justify-items:start;width:100%}
+}
+@media (max-width:760px){
+  .ab-screen{gap:16px}
+  .ab-screen .ab-greet{font-size:30px;line-height:34px}
+  .ab-kpi .v{font-size:24px;line-height:30px}
+  .ab-findings{padding:4px 16px 6px}
+  .ab-item{grid-template-columns:1fr;gap:10px;padding:16px 0}
+  .ab-tagcol{flex-direction:row;align-items:center;gap:10px;padding-top:0}
+  .ab-item .say{font-size:16px;line-height:25px}
+  .ab-feedback{margin-left:0}
+}
+
+/* Evidence pop-up for linked figures: portalled to <body>, placed by briefcard.tsx with fixed coordinates */
+.bx-pop.ab-pop{position:fixed;left:auto;top:auto;right:auto;bottom:auto;z-index:60;max-width:none;overflow-y:auto;overscroll-behavior:contain;font-family:var(--font)}
+.bx-pop.ab-pop .bx-rows{flex:none}
+
+/* Since-yesterday row popover: portalled to <body>, placed by SinceRow in dashboard.tsx */
+.spop.sp-fixed{position:fixed;right:auto;bottom:auto;z-index:60;max-width:none;font-family:var(--font);animation:sp-fade .12s ease-out}
+.spop.sp-fixed.at-right,.spop.sp-fixed.at-left{transform:translateY(-50%)}
+.spop.sp-fixed.at-below{transform:none}
+.spop.sp-fixed.at-right::after{right:auto;left:-7px;border-right:0;border-top:0;border-left:1px solid var(--border);border-bottom:1px solid var(--border)}
+.spop.sp-fixed.at-below::after{display:none}
+@keyframes sp-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.spop.sp-fixed{animation:none}}
+
+/* ===== Brief fixes (audit, Dec 2026). App tokens only, so light and aurora glass both apply. ===== */
+.skip-link{position:absolute;left:12px;top:-60px;z-index:100;padding:10px 16px;border-radius:10px;background:var(--acc-fill);color:var(--acc-ink);font:600 14px/18px var(--font-inter),var(--font);text-decoration:none;transition:top .15s}
+.skip-link:focus{top:12px;outline:2px solid var(--acc-text);outline-offset:2px}
+
+/* Data freshness banner */
+.ab-stale{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 10%,var(--surface));color:var(--fg)}
+.ab-stale svg{flex:none;width:20px;height:20px;margin-top:1px;fill:none;stroke:var(--amber);stroke-width:2;stroke-linecap:round}
+.ab-stale p{margin:0;font:400 14px/21px var(--font-inter),var(--font);color:var(--muted)}
+.ab-stale b{color:var(--fg);font-weight:600}
+
+/* Start here */
+.ab-start{margin:0;font:400 18px/27px var(--font-inter),var(--font);color:var(--fg);max-width:80ch}
+.ab-start em{font-style:normal;font-weight:600;color:var(--acc-text)}
+
+/* Collected KPI when Zoho Books is not live */
+.ab-connect{font:600 16px/22px var(--font-inter),var(--font);color:var(--acc-text);text-decoration:none;padding:7px 0;overflow-wrap:anywhere}
+.ab-connect:hover{text-decoration:underline}
+.ab-connect:focus-visible{outline:2px solid var(--acc-text);outline-offset:2px;border-radius:4px}
+
+/* FYI disclosure at the foot of the findings card */
+.ab-fyi{border-top:1px solid var(--line);padding:6px 0}
+.ab-fyi-toggle{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;font:400 14px/20px var(--font-inter),var(--font);color:var(--muted)}
+.ab-fyi-toggle:hover{color:var(--fg)}
+.ab-fyi-toggle:focus-visible{outline:2px solid var(--acc-text);outline-offset:2px;border-radius:6px}
+.ab-fyi-chev{margin-left:auto;font-size:12px}
+.ab-fyi-list{list-style:none;margin:0 0 10px;padding:0 0 0 64px;display:grid;gap:10px}
+.ab-fyi-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;font:400 14px/21px var(--font-inter),var(--font);color:var(--fg)}
+.ab-fyi-list li span{flex:1 1 320px;min-width:0}
+
+/* Ask bar */
+.ab-ask{display:grid;gap:10px}
+.ab-askbar{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 16px;border-radius:16px;border:1px solid var(--line);background:var(--surface)}
+.ab-askbar:focus-within{border-color:var(--acc-text)}
+.ab-askbar svg{flex:none;width:18px;height:18px;fill:var(--acc-text)}
+.ab-askbar input{flex:1;min-width:0;border:0;background:transparent;color:var(--fg);font:400 15px/22px var(--font-inter),var(--font);padding:8px 0;outline:none}
+.ab-askbar input::placeholder{color:var(--muted)}
+.ab-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ab-chips button{font:500 13px/18px var(--font-inter),var(--font);padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.ab-chips button:hover{color:var(--fg);border-color:var(--border)}
+.ab-chips button:focus-visible{outline:2px solid var(--acc-text);outline-offset:2px}
+
+/* Since yesterday: nothing changed */
+.since-none{margin:12px 0 0;font-size:14.5px;line-height:1.5;color:var(--muted)}
+
+/* Receivables ageing: stacked bar + four bands */
+.card.lr .lr-bar{height:14px;border-radius:999px}
+.lr-bands{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px 14px}
+/* Beside Since yesterday the card is half width: keep it one column (the tablet two-column grid is for full width). */
+.ab-pair .card.lr{display:flex;align-items:stretch}
+.ab-pair .lr-bands{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ab-pair .card.lr>.lr-clients{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:12px}
+.lr-bands li{display:grid;gap:2px;min-width:0}
+.lr-bands li span{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.lr-bands li span i{flex:none;width:9px;height:9px;border-radius:3px}
+.lr-bands li b{font-size:15px;font-weight:500;color:var(--fg);white-space:nowrap}
+.lr-bands li b small{font-size:12px;font-weight:400;color:var(--muted)}
+.lr-bands li.zero b{color:var(--muted);font-weight:400}
+@media (max-width:1100px) and (min-width:761px){
+  .card.lr{grid-template-areas:"h h" "big cl" "bar cl" "bands cl"}
+  .card.lr>.lr-bar{grid-area:bar}.card.lr>.lr-bands{grid-area:bands}
+}
+
+
+/* Billing trend: unusual-drop flag */
+.tc-flag{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--amber) 10%,transparent);border:1px solid color-mix(in srgb,var(--amber) 35%,transparent);font-size:14px;line-height:1.45;color:var(--fg)}
+.tc-ask{all:unset;cursor:pointer;margin-left:auto;font-weight:600;color:var(--acc-text);white-space:nowrap}
+.tc-ask:hover{text-decoration:underline}
+.tc-ask:focus-visible{outline:2px solid var(--acc-text);outline-offset:2px;border-radius:4px}
+
+@media (max-width:760px){
+  .ab-start{font-size:16px;line-height:24px}
+  .ab-fyi-list{padding-left:0}
+}
+
+/* Aurora glass */
+body.aurora .ab-stale{background:rgba(255,181,71,.08);border-color:rgba(255,181,71,.35);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+body.aurora .ab-askbar{background:rgba(24,18,48,.52);border-color:rgba(255,255,255,.10);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+body.aurora .ab-askbar:focus-within{border-color:#35E0F2;box-shadow:0 0 0 3px rgba(53,224,242,.12)}
+body.aurora .ab-chips button{border-color:rgba(255,255,255,.10);background:rgba(255,255,255,.03)}
+body.aurora .ab-chips button:hover{border-color:rgba(53,224,242,.45);color:#4FE6F6}
+body.aurora .tc-flag{background:rgba(255,181,71,.07);border-color:rgba(255,181,71,.30)}
+body.aurora .card.lr .lr-bar{background:rgba(255,255,255,.06)}
+
+/* Date range picker: solid panel above the KPI cards (aurora's --surface is 52% transparent) */
+.ab-headrow{position:relative;z-index:20}
+body.aurora .drp-pop{background:rgba(20,14,42,.97);border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(4,2,14,.6)}
+body.aurora .drp-presets{background:rgba(255,255,255,.03);border-right-color:rgba(255,255,255,.08)}
+body.aurora .drp-foot{border-top-color:rgba(255,255,255,.08)}
+body.aurora .drp-inputs input{background:rgba(8,6,20,.8);border-color:rgba(255,255,255,.12);color-scheme:dark}
+body.aurora .drp-cancel{border-color:rgba(255,255,255,.14)}

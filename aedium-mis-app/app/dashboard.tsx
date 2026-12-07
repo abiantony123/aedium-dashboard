@@ -33,28 +33,57 @@ import { AGENT_DEFS, type AgentStatus, type AgentKind } from "@/lib/agents/agent
 import type { Forecast as ForecastT } from "@/lib/forecast";
 import type { Leakage } from "@/lib/leakage";
 import Bell from "./bell";
+import type { Handled } from "@/lib/brief-handled";
+// Rule findings the Brief's three cards already cover; the rest are listed under "for information".
+const BRIEF_COVERS = new Set(["late_share", "over_90", "uninvoiced_stages", "contracts"]);
 
 type Tab = TabName;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 // One activity-card row with a details popover: opens on hover or keyboard focus, Esc closes, max 5 items + "N more".
+// The popover is portalled to <body> with fixed coordinates, so the glass card (backdrop-filter) cannot clip or
+// re-anchor it. It opens beside the row on the side with room (right first), or below it on narrow screens.
 type SinceItem = { k: string; main: string; meta: string; amt?: string };
 function SinceRow({ id, label, value, count, title, sub, items, empty }: { id: string; label: string; value: React.ReactNode; count: number; title: string; sub: string; items: SinceItem[]; empty: string }) {
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ style: React.CSSProperties; side: "right" | "left" | "below" } | null>(null);
+  const row = useRef<HTMLDivElement>(null);
   const shown = items.slice(0, 5), more = count - shown.length;
+  const place = () => {
+    const r = row.current?.getBoundingClientRect(); if (!r) return;
+    const vw = innerWidth, vh = innerHeight, w = Math.min(380, vw - 32), gap = 12;
+    const mid = Math.max(16, Math.min(r.top + r.height / 2, vh - 16));
+    if (vw - r.right >= w + gap + 16) setPos({ side: "right", style: { left: r.right + gap, top: mid, width: w } });
+    else if (r.left >= w + gap + 16) setPos({ side: "left", style: { left: r.left - gap - w, top: mid, width: w } });
+    else setPos({ side: "below", style: { left: Math.max(16, Math.min(r.left, vw - w - 16)), top: r.bottom + 8, width: w } });
+  };
+  useEffect(() => {
+    if (!pos) return;
+    const close = () => setPos(null);
+    addEventListener("scroll", close, true); addEventListener("resize", close);
+    return () => { removeEventListener("scroll", close, true); removeEventListener("resize", close); };
+  }, [pos]);
+  // Keep a side popover inside the viewport once its height is known.
+  const pop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const p = pop.current; if (!p || !pos || pos.side === "below") return;
+    const h = p.offsetHeight, top = Number(pos.style.top);
+    const clamped = Math.max(16 + h / 2, Math.min(top, innerHeight - 16 - h / 2));
+    if (Math.abs(clamped - top) > 1) p.style.top = `${clamped}px`;
+  }, [pos]);
   return (
-    <div className={`srow has-pop${open ? " open" : ""}`} tabIndex={0} aria-describedby={id}
-      onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
-      onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+    <div ref={row} className={`srow has-pop${pos ? " open" : ""}`} tabIndex={0} aria-describedby={pos ? id : undefined}
+      onMouseEnter={place} onMouseLeave={() => setPos(null)} onFocus={place} onBlur={() => setPos(null)}
+      onKeyDown={(e) => { if (e.key === "Escape") setPos(null); }}>
       <span>{label}</span><span className="vchip">{value}</span>
-      <div className="spop" role="tooltip" id={id} hidden={!open}>
-        <div className="spop-h"><b>{title}</b><span>{sub}</span></div>
-        {shown.length ? (
-          <ul>{shown.map((x) => (
-            <li key={x.k}><div><div className="spop-main">{x.main}</div><div className="spop-meta">{x.meta}</div></div>{x.amt && <span className="spop-amt num">{x.amt}</span>}</li>
-          ))}</ul>
-        ) : <p className="spop-empty">{empty}</p>}
-        {more > 0 && <div className="spop-f">+ {more} more</div>}
-      </div>
+      {pos && createPortal(
+        <div ref={pop} className={`spop sp-fixed at-${pos.side}`} role="tooltip" id={id} style={pos.style}>
+          <div className="spop-h"><b>{title}</b><span>{sub}</span></div>
+          {shown.length ? (
+            <ul>{shown.map((x) => (
+              <li key={x.k}><div><div className="spop-main">{x.main}</div><div className="spop-meta">{x.meta}</div></div>{x.amt && <span className="spop-amt num">{x.amt}</span>}</li>
+            ))}</ul>
+          ) : <p className="spop-empty">{empty}</p>}
+          {more > 0 && <div className="spop-f">+ {more} more</div>}
+        </div>, document.body)}
     </div>
   );
 }
@@ -69,7 +98,7 @@ type Props = {
   notifications: { id: number; title: string; body: string | null; tab: string | null; created_at: string; read_at: string | null }[];
   compliance: ComplianceItem[]; emailEvidence: EmailCitation[];
   inbox: Awaited<ReturnType<typeof inboxFn>> | null; forecast: Omit<ForecastT, "items"> | null; backtest: { month: string; forecast: number; actual: number | null }[]; leakage: Leakage | null;
-  agentStatus: AgentStatus | null;
+  agentStatus: AgentStatus | null; handled: Handled;
 };
 // Sub-pages per tab (hash #tab/sub); the first is the default.
 const SUBS: Partial<Record<Tab, [string, string][]>> = {
@@ -79,7 +108,7 @@ const SUBS: Partial<Record<Tab, [string, string][]>> = {
 };
 type Ins = { narrative: NarrativeT; source: "llm" | "rules"; generated_at: string | null; loading: boolean };
 
-export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, origin, keys, runs, setupError, findings, ruleText, plan, escalations: esc, projection: proj, month: projMonth, financeQueue: fq, pos, notifications, compliance, emailEvidence, inbox: box, forecast: fc, backtest: bt, leakage: leak, agentStatus }: Props) {
+export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, origin, keys, runs, setupError, findings, ruleText, plan, escalations: esc, projection: proj, month: projMonth, financeQueue: fq, pos, notifications, compliance, emailEvidence, inbox: box, forecast: fc, backtest: bt, leakage: leak, agentStatus, handled }: Props) {
   // The client catalog loads after the page paints (once, and again only when the data stamp changes).
   const [clients, setClients] = useState<ClientNode[]>([]);
   useEffect(() => {
@@ -112,9 +141,9 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
   }, [findingsKey, d.studio, d.client, d.project, d.stage, d.period.custom, d.period.from, d.period.to]);
   const text = ins.narrative;
   const [tab, setTab] = useState<Tab>("brief");
-  // Ask is a slide-over chat opened from the top bar: open (docked right), min (pill), max (full window).
-  // It mounts on first open and stays mounted, so the conversation survives tab switches and minimising.
-  const [askView, setAskView] = useState<"closed" | "open" | "min" | "max">("closed");
+  // Ask is a spotlight: a centred panel near the top of the screen, opened from the Ask tab or Ctrl+K.
+  // It mounts on first open and stays mounted, so the conversation survives closing it and switching tabs.
+  const [askOpen, setAskOpen] = useState(false);
   const [askMounted, setAskMounted] = useState(false);
   useEffect(() => {
     const a = document.querySelector<HTMLElement>('.tabs a[aria-current="page"]');
@@ -143,29 +172,38 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
     document.addEventListener("mousedown", off); document.addEventListener("keydown", off);
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", off); };
   }, [meOpen]);
-  const openAsk = (v: "open" | "max" = "open") => { setAskMounted(true); setAskView(v); };
+  const openAsk = () => { setAskMounted(true); setAskOpen(true); };
+  // Ask with a question already typed (Brief's ask bar and "Ask why" links); n makes each request distinct.
+  const [askQ, setAskQ] = useState<{ q: string; n: number } | null>(null);
+  const askAbout = (q?: string) => { if (q?.trim()) setAskQ({ q: q.trim(), n: Date.now() }); openAsk(); };
   const tabRef = useRef<Tab | null>(null);
   useEffect(() => { tabRef.current = tab; }, [tab]);
   useEffect(() => {
     if (!TABS.includes("ask")) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setAskMounted(true); setAskView((v) => (v === "open" || v === "max" ? "min" : "open")); }
-      else if (e.key === "Escape") setAskView((v) => (v === "max" ? "open" : v === "open" ? "min" : v));
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setAskMounted(true); setAskOpen((v) => !v); }
+      else if (e.key === "Escape") setAskOpen(false);
     };
     addEventListener("keydown", onKey); return () => removeEventListener("keydown", onKey);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Lock the page behind the spotlight, focus the question box on open and give focus back on close.
+  const askReturn = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    // On wide screens the open panel docks: the dashboard reflows to its left instead of sitting under it.
-    document.body.classList.toggle("ask-docked", askView === "open");
-    document.body.classList.toggle("ask-max", askView === "max");
-    if (askView === "open" || askView === "max") setTimeout(() => (document.getElementById("askInput") as HTMLTextAreaElement | null)?.focus(), 60);
-  }, [askView]);
+    document.body.classList.toggle("spot-open", askOpen);
+    if (askOpen) {
+      askReturn.current = document.activeElement as HTMLElement | null;
+      setTimeout(() => (document.getElementById("askInput") as HTMLTextAreaElement | null)?.focus(), 40);
+    } else askReturn.current?.focus?.();
+  }, [askOpen]);
   const [nameFilter, setNameFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<string>("");
   const [draft, setDraft] = useState<Draft | null>(null);
+  // Which agent item the open draft belongs to (null for escalation drafts), and the items approved from a draft.
+  const [draftFor, setDraftFor] = useState<{ agent: AgentName; ref: string } | null>(null);
+  const [approvedRefs, setApprovedRefs] = useState<string[]>([]);
   const [span, setSpan] = useState<6 | 12>(6);
   const [studioMode, setStudioMode] = useState<"recorded" | "projected">("recorded");
   const [simDays, setSimDays] = useState(21);
@@ -185,7 +223,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
     const read = () => {
       if (location.hash.slice(1).split("/")[0] === "ask") {
         // Old #ask links open the panel full size over the current (or first) tab.
-        setAskMounted(true); setAskView("max");
+        setAskMounted(true); setAskOpen(true);
         history.replaceState(null, "", `#${tabRef.current ?? list.find((x) => x !== "ask") ?? "brief"}`);
       }
       const [h, s] = location.hash.slice(1).split("/") as [Tab, string | undefined];
@@ -225,12 +263,20 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
   const refreshData = () => start(() => { router.refresh(); setToast("Data refreshed"); });
   const openDraft = (agent: AgentName, ref: string) => start(async () => {
     const r = await getDraft({ agent, ref });
-    if (r.ok) { setDraft(r.draft); draftDialog.current?.showModal(); } else setToast(r.message);
+    if (r.ok) { setDraft(r.draft); setDraftFor({ agent, ref }); draftDialog.current?.showModal(); } else setToast(r.message);
   });
   const openEscDraft = (rowNo: number) => start(async () => {
     const r = await getEscalationDraft(rowNo);
-    if (r.ok) { setDraft(r.draft); draftDialog.current?.showModal(); } else setToast(r.message);
+    if (r.ok) { setDraft(r.draft); setDraftFor(null); draftDialog.current?.showModal(); } else setToast(r.message);
   });
+  const approveDraft = () => {
+    const it = draftFor; if (!it) return;
+    start(async () => {
+      const r = await decide({ agent: it.agent, ref: it.ref, decision: "approved" });
+      setToast(r.message);
+      if (r.ok) { setApprovedRefs((a) => [...a, `${it.agent}:${it.ref}`]); draftDialog.current?.close(); }
+    });
+  };
   // Filters live in the URL and re-render on the server (a few seconds). Hold the user's pick locally meanwhile so
   // dropdowns and chips show it at once instead of snapping back to the old value.
   type Filt = { client: string | null; project: string | null; studio: string | null; stage: number | null };
@@ -682,15 +728,17 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
 
   return (
     <div className="wrap">
+      <a className="skip-link" href="#" onClick={(e) => { e.preventDefault(); const m = document.querySelector<HTMLElement>("main.screen:not([hidden])"); if (m) { m.tabIndex = -1; m.focus(); } }}>Skip to content</a>
       <header className="top">
         <div className="logo">Aedium <span>· MIS</span></div>
         <nav className="tabs" aria-label="Sections">
           {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}>{t === "rag" ? "RAG" : t[0].toUpperCase() + t.slice(1)}</a>)}
+          {show("ask") && <button type="button" className={`tab-ask${askOpen ? " on" : ""}`} onClick={() => (askOpen ? setAskOpen(false) : openAsk())} aria-haspopup="dialog" aria-expanded={askOpen} title="Ask Aedium (Ctrl+K)">
+            <span className="tab-ask-ico" aria-hidden>✦</span>Ask</button>}
         </nav>
         <div className="tools">
-          {show("ask") && <button type="button" className={`ask-btn${askView === "open" || askView === "max" ? " on" : ""}`} onClick={() => (askView === "open" || askView === "max" ? setAskView("min") : openAsk())} aria-expanded={askView === "open" || askView === "max"} title="Ask Aedium (Ctrl+K)"><span aria-hidden>✦</span>Ask</button>}
           <Bell notes={notifications} />
-          <button type="button" className="icon opt" onClick={refreshData} disabled={pending} title="Refresh data" aria-label="Refresh data">
+          <button type="button" className="icon opt" onClick={refreshData} disabled={pending} title={`Refresh data${d.lastRun?.finished_at ? ` · tracker imported ${niceDate(d.lastRun.finished_at)}` : ""}`} aria-label="Refresh data">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></svg>
           </button>
           <button type="button" className="icon opt theme-btn" onClick={toggleTheme} title="Switch light / dark theme">
@@ -732,29 +780,17 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
       {setupError && tab !== "connect" && <div className="banner">{setupError}</div>}
       {/* ================= BRIEF ================= */}
       <main className="screen hero" hidden={tab !== "brief" || !show("brief")}>
-        <div className="eyebrow">Daily brief · {niceDate(d.today)}{d.studio ? ` · ${d.studio}` : ""}{d.client ? ` · ${d.client}` : ""}{d.project ? ` · ${d.project}` : ""}</div>
-        <h1>{greeting()}. <em>Here is what needs you.</em></h1>
-        <div className="brief-kpirow">
-        <div className="a-kpis num">
-          <div><div className="big">{inr(k.contract)}</div><div className="biglbl">Contract value</div></div>
-          <div><div className="big">{inr(k.billedMonth)}</div><div className="biglbl">{d.period.custom ? "Billed in period" : `Billed in ${month.split(" ")[0]}`}</div></div>
-          <div><div className="big">{inr(k.collectedMonth)}</div><div className="biglbl">{d.period.custom ? "Collected in period" : "Collected"}</div></div>
-          <div><div className="big">{inr(k.outstanding)}</div><div className="biglbl">{d.period.custom ? "Outstanding · raised in period" : "Outstanding"}</div></div>
-        </div>
-        {rangePicker}
-        </div>
-        <div className="a-row1">
-          <section className="brief">
-            <div className="eyebrow">Brief · {role === "project_manager" && roleStudio ? `${roleStudio} studio` : role === "finance" ? "Finance view · all studios" : d.studio ? `${d.studio} studio` : "all studios"} · {findings.length} rule findings</div>
-            <BriefCard d={d} loading={pending} sections={SECTIONS_FOR[role]} />
-          </section>
+        <BriefCard d={d} loading={pending} sections={SECTIONS_FOR[role]} email={email} itemCount={findings.length}
+          rangePicker={rangePicker} onDraft={(agent, ref) => openDraft(agent, ref)} initialHandled={handled} approvedRefs={approvedRefs} zohoHref={show("finance") ? "#finance" : undefined}
+          fyi={findings.filter((f) => !BRIEF_COVERS.has(f.id)).map((f) => ({ id: f.id, fact: f.fact, label: f.action.label, href: `#${f.action.tab}` }))}>
+        {/* Recent activity beside who owes money: two short, related "what is happening" panels share a row; the trend (analysis) follows full width. */}
+        <div className={`ab-pair${SECTIONS_FOR[role].includes("cash") ? "" : " solo"}`}>
           <section className="card since">
             <h2>{d.period.custom ? "In this period" : "Since yesterday"}</h2>
             <div className="rows">
               {(() => {
                 const si = d.sinceItems;
                 const win = d.period.custom ? d.period.label : "since yesterday";
-                const uninvTotal = d.queues.invoice_trigger.reduce((a, s) => a + (s.fee ?? 0), 0);
                 // POs raised: purchase orders staged in the window (any status), by IST date like the rest of this card.
                 const istDay = (t: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(t));
                 const yday = istDay(new Date(Date.now() - 86400000).toISOString());
@@ -762,47 +798,38 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
                 const poTotal = poWin.reduce((a, p) => a + (Number(p.total_value) || 0), 0);
                 const lastPo = pos.map((p) => p.created_at).filter(Boolean).sort().at(-1) ?? null;
                 const poStatus: Record<string, string> = { pending_review: "awaiting review", approved: "approved", rejected: "rejected" };
+                // Only what changed in the window. Standing queues (completed not invoiced, lapsed contracts) are findings above.
+                const changed = (show("agents") ? poWin.length : 0) + d.since.invoices + d.since.stages + si.receipts.length + d.since.expiring;
+                if (!changed) return <p className="since-none">Nothing changed {win}: no new POs, invoices, receipts or completed stages.</p>;
                 return <>
-                  {show("agents") && <SinceRow id="sp-po" label="POs raised" value={`${poWin.length}${poTotal ? ` · ${inr(poTotal)}` : ""}`} count={poWin.length}
+                  {show("agents") && poWin.length > 0 && <SinceRow id="sp-po" label="POs raised" value={`${poWin.length}${poTotal ? ` · ${inr(poTotal)}` : ""}`} count={poWin.length}
                     title="POs raised" sub={`PO intake · ${win}`} empty={`No new POs ${win}.${lastPo ? ` Last one ${shortDay(lastPo.slice(0, 10))}.` : ""}`}
                     items={poWin.map((p) => ({ k: String(p.id), main: p.client_name ?? p.po_number, meta: `${p.po_number}${p.version > 1 ? ` v${p.version}` : ""} · ${poStatus[p.status] ?? p.status} · ${shortDay(p.created_at.slice(0, 10))}`, amt: p.total_value ? inr(Number(p.total_value)) : undefined }))} />}
-                  <SinceRow id="sp-inv" label="Invoices raised" value={d.since.invoices} count={d.since.invoices}
+                  {d.since.invoices > 0 && <SinceRow id="sp-inv" label="Invoices raised" value={d.since.invoices} count={d.since.invoices}
                     title="Invoices raised" sub={`Zoho Books · ${win}`} empty={`No invoices ${win}. Last one ${shortDay(d.since.last.invoice)}.`}
-                    items={si.invoices.map((i) => ({ k: i.number, main: i.project ?? i.number, meta: `${i.number} · ${shortDay(i.date)} · ${i.balance > 0 ? `${inr(i.balance)} open` : "paid"}`, amt: inr(i.total) }))} />
-                  <SinceRow id="sp-stg" label="Stages marked complete" value={d.since.stages} count={d.since.stages}
+                    items={si.invoices.map((i) => ({ k: i.number, main: i.project ?? i.number, meta: `${i.number} · ${shortDay(i.date)} · ${i.balance > 0 ? `${inr(i.balance)} open` : "paid"}`, amt: inr(i.total) }))} />}
+                  {d.since.stages > 0 && <SinceRow id="sp-stg" label="Stages marked complete" value={d.since.stages} count={d.since.stages}
                     title="Stages marked complete" sub={`In the MIS · ${win}`} empty={`No stage was marked complete in the MIS ${win}. Tracker completions show in the next row.`}
-                    items={si.stages.map((s, i) => ({ k: `${s.project}-${s.seq}-${i}`, main: s.project, meta: `${s.studio ?? "—"} · stage ${s.seq} · ${shortDay(s.at)}${s.by ? ` · ${s.by.split("@")[0]}` : ""}` }))} />
-                  <SinceRow id="sp-uninv" label="Completed, not invoiced" value={`${d.queues.invoice_trigger.length}${d.queues.invoice_trigger.length ? ` · ${inr(uninvTotal)}` : ""}`} count={d.queues.invoice_trigger.length}
-                    title="Completed, not invoiced" sub="Live queue · not date-filtered · same as the AI brief" empty="Every completed stage has an invoice."
-                    items={si.uninvoiced.map((s, i) => ({ k: `${s.project}-${i}`, main: s.project, meta: `${s.studio ?? "—"} · ${s.stage ?? "stage"}`, amt: inr(s.fee) }))} />
-                  <SinceRow id="sp-rcpt" label="Receipts recorded" value={inr(d.since.receipts)} count={si.receipts.length}
+                    items={si.stages.map((s, i) => ({ k: `${s.project}-${s.seq}-${i}`, main: s.project, meta: `${s.studio ?? "—"} · stage ${s.seq} · ${shortDay(s.at)}${s.by ? ` · ${s.by.split("@")[0]}` : ""}` }))} />}
+                  {si.receipts.length > 0 && <SinceRow id="sp-rcpt" label="Receipts recorded" value={inr(d.since.receipts)} count={si.receipts.length}
                     title="Receipts recorded" sub={`Zoho Books · ${win}`} empty={`No receipts ${win}. Last one ${shortDay(d.since.last.receipt)}.`}
-                    items={si.receipts.map((p, i) => ({ k: p.number ?? String(i), main: p.project ?? "Unlinked payment", meta: `${p.number ?? "Payment"}${p.invoice ? ` → ${p.invoice}` : ""} · ${shortDay(p.date)}`, amt: inr(p.amount) }))} />
-                  <SinceRow id="sp-end" label={d.period.custom ? "Contracts ending" : "Contracts ending in 60 days"} value={d.since.expiring} count={d.since.expiring}
+                    items={si.receipts.map((p, i) => ({ k: p.number ?? String(i), main: p.project ?? "Unlinked payment", meta: `${p.number ?? "Payment"}${p.invoice ? ` → ${p.invoice}` : ""} · ${shortDay(p.date)}`, amt: inr(p.amount) }))} />}
+                  {d.since.expiring > 0 && <SinceRow id="sp-end" label={d.period.custom ? "Contracts ending" : "Contracts ending in 60 days"} value={d.since.expiring} count={d.since.expiring}
                     title={d.period.custom ? "Contracts ending in this period" : "Contracts ending in 60 days"} sub="Active lines with fee left to bill" empty="No contract with fee left to bill ends in this window."
-                    items={si.contracts.map((l, i) => ({ k: `${l.project}-${i}`, main: l.project, meta: `${l.studio ?? "—"} · ends ${shortDay(l.end)}${l.days >= 0 ? ` (in ${plural(l.days, "day")})` : ""}`, amt: `${inr(l.ytb)} left` }))} />
-                  {!d.period.custom && <SinceRow id="sp-lapsed" label="Contracts lapsed, still unbilled" value={d.since.lapsed} count={d.since.lapsed}
-                    title="Contracts lapsed, still unbilled" sub="Ended in the last 6 months · escalation may apply" empty="No lapsed contracts with fee left to bill."
-                    items={si.lapsed.map((l, i) => ({ k: `${l.project}-${i}`, main: l.project, meta: `${l.studio ?? "—"} · ended ${shortDay(l.end)} (${plural(-l.days, "day")} ago)`, amt: `${inr(l.ytb)} left` }))} />}
+                    items={si.contracts.map((l, i) => ({ k: `${l.project}-${i}`, main: l.project, meta: `${l.studio ?? "—"} · ends ${shortDay(l.end)}${l.days >= 0 ? ` (in ${plural(l.days, "day")})` : ""}`, amt: `${inr(l.ytb)} left` }))} />}
                 </>;
               })()}
             </div>
             {!d.period.custom && (
-              <div className="src">Last invoice {shortDay(d.since.last.invoice)} · last receipt {shortDay(d.since.last.receipt)} · last stage completed {shortDay(d.since.last.stage)}</div>
+              <div className="src">Last invoice {shortDay(d.since.last.invoice)} · last receipt {shortDay(d.since.last.receipt)}{d.since.last.stage ? ` · last stage completed ${shortDay(d.since.last.stage)}` : " · no stage marked complete in the MIS yet"}</div>
             )}
           </section>
+          {SECTIONS_FOR[role].includes("cash") && <LateCard open={d.open} sample={d.zohoIsSample} />}
         </div>
         {SECTIONS_FOR[role].includes("billing") && <div className="a-row2 one">
-          {/* Decisions: picked by rules (severity), worded by the LLM from those findings only. */}
-          <TrendCard trend={d.trend} studio={d.studio} decisions={text.decisions.map((x) => {
-            const f = findings.find((y) => y.id === x.finding_id);
-            const tone = { receivables: "t-pink", billing: "t-blue", contracts: "t-blue", workflow: "t-green", data: "t-amber", studios: "t-grey" }[f?.area ?? "data"] ?? "t-grey";
-            return { key: x.finding_id, tag: x.tag, tone, meta: x.meta, title: x.title, body: x.body, href: `#${f?.action.tab ?? "brief"}`, action: f?.action.label ?? "Open" };
-          })} />
+          <TrendCard trend={d.trend} studio={d.studio} onAsk={show("ask") ? askAbout : undefined} />
         </div>}
-        {SECTIONS_FOR[role].includes("cash") && <div className="a-row3">
-          <LateCard open={d.open} sample={d.zohoIsSample} />
-        </div>}
+        </BriefCard>
       </main>
 
       {/* ================= CASH ================= */}
@@ -1057,20 +1084,15 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
 
       {/* ================= ASK ================= */}
       {show("ask") && askMounted && createPortal(
-        <aside className={`askp is-${askView}`} hidden={askView === "closed"} aria-label="Ask Aedium">
-          <button type="button" className="askp-pill" hidden={askView !== "min"} onClick={() => setAskView("open")} aria-label="Open Ask Aedium"><span aria-hidden>✦</span>Ask Aedium</button>
-          <div className="askp-panel" hidden={askView === "min"}>
-            <Ask d={d} studioPick={studioPick} starter={text.ask_starter} starterSource={ins.source} controls={
+        <div className="spot" hidden={!askOpen} onMouseDown={(e) => { if (e.target === e.currentTarget) setAskOpen(false); }}>
+          <div className="spot-panel" role="dialog" aria-modal="true" aria-label="Ask Aedium">
+            <Ask d={d} studioPick={studioPick} starter={text.ask_starter} starterSource={ins.source} question={askQ} controls={
               <span className="askp-ctl">
-                <button type="button" onClick={() => setAskView("min")} aria-label="Minimise" title="Minimise (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg></button>
-                <button type="button" onClick={() => setAskView(askView === "max" ? "open" : "max")} aria-label={askView === "max" ? "Restore to side panel" : "Maximise"} title={askView === "max" ? "Restore" : "Maximise"}>
-                  {askView === "max" ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>}
-                </button>
-                <button type="button" onClick={() => setAskView("closed")} aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+                <button type="button" onClick={() => setAskOpen(false)} aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
               </span>
             } />
           </div>
-        </aside>, document.body)}
+        </div>, document.body)}
 
       {/* ================= RAG (documents Ask searches) ================= */}
       <main className="screen hero" hidden={tab !== "rag" || !show("rag")}>
@@ -1175,7 +1197,8 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
             <label htmlFor="d-body">Message</label><textarea id="d-body" className="field" rows={12} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
             <div className="row">
               <button type="submit" className="pill">Close</button>
-              <button type="button" className="pill pink" onClick={() => navigator.clipboard?.writeText(`Subject: ${draft.subject}\n\n${draft.body}`).then(() => setToast("Draft copied"), () => setToast("Select the text and copy it"))}>Copy draft</button>
+              <button type="button" className={`pill${draftFor ? "" : " pink"}`} onClick={() => navigator.clipboard?.writeText(`Subject: ${draft.subject}\n\n${draft.body}`).then(() => setToast("Draft copied"), () => setToast("Select the text and copy it"))}>Copy draft</button>
+              {draftFor && <button type="button" className="pill pink" disabled={pending} onClick={approveDraft}>Approve</button>}
             </div>
           </form>
         )}

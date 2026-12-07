@@ -1,43 +1,77 @@
 "use client";
-// Brief card content: Cash / Billing / Contracts, one or two sentences each, with a confidence label per section.
-// Every underlined figure is a button that opens its evidence (the invoices, stages or contracts behind it) and a
-// link to the screen where it can be acted on. Built from the same dashboard data and rules as the findings, so
-// no figure appears that the data does not hold.
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { inr, niceDate } from "@/lib/format";
+// The daily brief, laid out per the "Aedium Brief" design system: a time-aware header with provenance, an
+// action-first KPI strip, and one findings card in priority order (each row with a
+// reason for its confidence, a source and a proposed next step).
+// Every figure comes from the same dashboard data and rules as before; nothing is invented. Linked figures open
+// their evidence (the invoices, stages or contracts behind them) with a link to the screen where they can be acted on.
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { inr, niceDate, greeting, timeOf, MONTHS } from "@/lib/format";
 import type { Dash, ClientNode } from "@/lib/data";
 import type { BriefSection } from "@/lib/brief-scope";
+import type { Handled, HandledState } from "@/lib/brief-handled";
+import { saveBriefHandled } from "./actions";
 
-type D = Dash & { clients: ClientNode[]; studio: string | null; project: string | null };
+type D = Dash & { clients: ClientNode[]; studio: string | null; project: string | null; client?: string | null };
 type Ev = { title: string; sub?: string; rows: { k: string; d?: string; v: string }[]; more?: number; href: string; link: string };
+type Level = "High" | "Medium" | "Low";
+type Pri = "urgent" | "watch" | "fyi";
+type DraftAgent = "collections" | "invoice_trigger" | "contract_watch";
+export type FyiItem = { id: string; fact: string; label: string; href: string };
+// Counts as handled: snoozed, marked not useful, or approved. An opened draft still needs the person.
+const DONE: HandledState[] = ["snoozed", "dismissed", "approved"];
+const prevYm = (ym: string) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); };
+
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const count = (n: number, w: string, cap = false) => { const s = n <= 10 ? words[n] : String(n); return `${cap ? s[0].toUpperCase() + s.slice(1) : s} ${w}${n === 1 ? "" : "s"}`; };
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const longDate = (iso: string) => { const [y, m, dd] = iso.split("-").map(Number); return `${DAYS[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]} ${dd} ${MONTHS[m - 1]} ${y}`; };
+const istDay = (t: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(t));
+const daysAgo = (today: string, t: string) => Math.round((Date.parse(today) - Date.parse(istDay(t))) / 86400000);
+const ago = (n: number) => (n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`);
+// First name from the sign-in email (abi.antony@… → Abi); left out when it does not look like a name.
+const firstName = (email: string) => { const p = email.split("@")[0].split(/[._+-]/)[0]; return /^[a-z]{2,}$/i.test(p) ? p[0].toUpperCase() + p.slice(1).toLowerCase() : null; };
 
-// One underlined figure; click or Enter opens its evidence. Esc or a click elsewhere closes it.
-function Fig({ children, ev, hot }: { children: ReactNode; ev: Ev; hot?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [end, setEnd] = useState(false);   // figure in the right half of the card: open the pop-up leftwards
-  const wrap = useRef<HTMLSpanElement>(null);
-  const toggle = () => {
-    if (!open && wrap.current) {
-      const card = wrap.current.closest(".brief")?.getBoundingClientRect(), r = wrap.current.getBoundingClientRect();
-      setEnd(!!card && r.left > card.left + card.width / 2);
-    }
-    setOpen((x) => !x);
+// One linked figure; click or Enter opens its evidence. Esc, a click elsewhere, scrolling or resizing closes it.
+// The pop-up is portalled to <body> and placed with fixed coordinates: inside the glass cards (backdrop-filter)
+// it would be clipped by the next card and positioned against the card instead of the viewport.
+function Fig({ children, ev }: { children: ReactNode; ev: Ev }) {
+  const [pos, setPos] = useState<CSSProperties | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const open = pos !== null;
+  const place = () => {
+    const b = btn.current; if (!b) return;
+    const r = b.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
+    if (vw <= 720) { setPos({ left: 16, right: 16, bottom: 16 }); return; }   // phone: bottom sheet
+    const w = Math.min(360, vw - 32);
+    const left = Math.max(16, Math.min(r.left, vw - w - 16));
+    const below = vh - r.bottom, above = r.top;
+    setPos(below >= 320 || below >= above
+      ? { left, width: w, top: r.bottom + 8, maxHeight: below - 24 }
+      : { left, width: w, bottom: vh - r.top + 8, maxHeight: above - 24 });
   };
   useEffect(() => {
     if (!open) return;
-    const off = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const off = (e: MouseEvent) => { const t = e.target as Node; if (!btn.current?.contains(t) && !pop.current?.contains(t)) setPos(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setPos(null); btn.current?.focus(); } };
+    // Follow the link while the page scrolls; close once it has left the screen.
+    const follow = (e: Event) => {
+      if (pop.current?.contains(e.target as Node)) return;
+      const r = btn.current?.getBoundingClientRect();
+      if (!r || r.bottom < 0 || r.top > innerHeight) setPos(null); else place();
+    };
     document.addEventListener("mousedown", off); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+    addEventListener("scroll", follow, true); addEventListener("resize", follow);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); removeEventListener("scroll", follow, true); removeEventListener("resize", follow); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   return (
-    <span className="bx-figw" ref={wrap}>
-      <button type="button" className={`bx-fig${hot ? " hot" : ""}`} aria-expanded={open} aria-haspopup="dialog" onClick={toggle}>{children}</button>
-      {open && (
-        <span className={`bx-pop${end ? " end" : ""}`} role="dialog" aria-label={ev.title}>
+    <>
+      <button ref={btn} type="button" className="ab-link" aria-expanded={open} aria-haspopup="dialog" onClick={() => (open ? setPos(null) : place())}>{children}</button>
+      {open && createPortal(
+        <div ref={pop} className="bx-pop ab-pop" role="dialog" aria-label={ev.title} style={pos}>
           <b className="bx-pt">{ev.title}</b>
           {ev.sub && <small className="bx-ps">{ev.sub}</small>}
           {ev.rows.length ? (
@@ -46,85 +80,253 @@ function Fig({ children, ev, hot }: { children: ReactNode; ev: Ev; hot?: boolean
             </span>
           ) : null}
           {ev.more ? <small className="bx-ps">+ {ev.more} more</small> : null}
-          <a className="bx-plink" href={ev.href} onClick={() => setOpen(false)}>{ev.link} →</a>
-        </span>
-      )}
+          <a className="bx-plink" href={ev.href} onClick={() => setPos(null)}>{ev.link} →</a>
+        </div>, document.body)}
+    </>
+  );
+}
+
+// Confidence is neutral (never red/amber/green) and always says why.
+function Conf({ level, why }: { level: Level; why: string }) {
+  const on = level === "High" ? 3 : level === "Medium" ? 2 : 1;
+  return (
+    <span className="ab-conf">
+      <span className="bars" aria-hidden>{[0, 1, 2].map((i) => <i key={i} className={i < on ? "on" : ""} />)}</span>
+      <span><b>{level} confidence</b> · {why}</span>
     </span>
   );
 }
 
-function Conf({ level }: { level: "High" | "Medium" | "Low" }) {
-  return <span className={`bx-conf ${level.toLowerCase()}`}>{level} confidence</span>;
-}
+type Finding = {
+  id: string; pri: Pri; area: string; impact: number; conf: Level; why: string;
+  say: ReactNode; context?: ReactNode; src: string;
+  primary?: { label: string; agent: DraftAgent; ref: string };
+  secondary?: { label: string; href: string };
+};
 
-export default function BriefCard({ d, loading, sections }: { d: D; loading: boolean; sections: BriefSection[] }) {
+export default function BriefScreen({ d, loading, sections, email, itemCount, rangePicker, onDraft, initialHandled, approvedRefs, fyi, zohoHref, children }: {
+  d: D; loading: boolean; sections: BriefSection[]; email: string; itemCount: number;
+  rangePicker: ReactNode; onDraft: (agent: DraftAgent, ref: string) => void; children?: ReactNode;
+  initialHandled: Handled; approvedRefs: string[]; fyi: FyiItem[]; zohoHref?: string;
+}) {
   const k = d.kpi;
-  const month = d.period.custom ? "This period's" : new Date(`${d.reportMonth}-01`).toLocaleString("en-IN", { month: "long" });
-  const prevMonth = d.period.custom ? "the previous period" : new Date(`${d.prevMonth}-01`).toLocaleString("en-IN", { month: "long" });
+  const custom = d.period.custom;
+  const mon = (ym: string) => MONTHS[Number(ym.split("-")[1]) - 1];
+  const month = custom ? "this period" : mon(d.reportMonth);
+  const prevMonth = custom ? "the previous period" : mon(d.prevMonth);
+  const closed = !custom && d.reportMonth < d.today.slice(0, 7);
   const sample = d.zohoIsSample;
+  const synced = d.lastRun?.finished_at ?? null;
+  const syncAge = synced ? daysAgo(d.today, synced) : null;
 
   // ---- Cash ----
   const openSorted = [...d.open].sort((a, b) => b.balance - a.balance);
+  const lateCount = d.open.filter((i) => (i.days_overdue ?? 0) > 0).length;
   const invRow = (i: Dash["open"][number]) => ({ k: i.invoice_number, d: `${i.project_name ?? i.customer_name ?? "—"} · ${i.days_overdue ? `${i.days_overdue} days late` : `due ${niceDate(i.due_date)}`}`, v: inr(i.balance) });
   const evOpen: Ev = { title: `${plural(k.openCount, "open invoice")} · ${inr(k.outstanding)}`, sub: `${inr(k.late)} past due · 30-day terms · Zoho Books${sample ? " sample data" : ""}`, rows: openSorted.slice(0, 5).map(invRow), more: Math.max(0, openSorted.length - 5), href: "#cash/receivables", link: "Open receivables" };
   const old = [...d.old].sort((a, b) => b.balance - a.balance);
   const oldTotal = old.reduce((a, i) => a + i.balance, 0);
   const evOld: Ev = { title: `${plural(old.length, "invoice")} over 90 days`, sub: `${inr(oldTotal)} · ${k.late ? Math.round((oldTotal / k.late) * 100) : 0}% of what is late`, rows: old.slice(0, 5).map(invRow), more: Math.max(0, old.length - 5), href: "#cash/receivables", link: "Chase in receivables" };
-  const top = old[0];
+  const top = old[0] ?? openSorted.find((i) => (i.days_overdue ?? 0) > 0);
   const evTop: Ev | null = top ? { title: `${top.invoice_number} · ${inr(top.balance)}`, sub: `${top.customer_name ?? ""}${top.project_name ? ` · ${top.project_name}` : ""}`, rows: [{ k: "Issued", v: niceDate(top.date) }, { k: "Due", v: niceDate(top.due_date) }, { k: "Overdue", v: `${top.days_overdue} days` }, ...(top.studio ? [{ k: "Studio", v: top.studio }] : [])], href: "#cash/receivables", link: "Open the invoice" } : null;
+  const share = top && k.late ? top.balance / k.late : 0;
+  const shareWords = share >= 0.95 ? "almost all of" : share >= 0.6 ? "two-thirds of" : share >= 0.45 ? "half of" : share >= 0.3 ? "a third of" : null;
 
   // ---- Billing ----
   const change = k.billedPrevMonth ? Math.round(((k.billedMonth - k.billedPrevMonth) / k.billedPrevMonth) * 100) : null;
-  const byStudio = [...d.studios].filter((s) => s.revenue > 0).sort((a, b) => b.revenue - a.revenue);
-  const evBilled: Ev = { title: `Billed ${inr(k.billedMonth)} · ${month}`, sub: `${prevMonth}: ${inr(k.billedPrevMonth)}${change != null ? ` · ${change >= 0 ? "+" : ""}${change}%` : ""} · stage billed dates in the master tracker`, rows: byStudio.slice(0, 5).map((s) => ({ k: s.studio, v: inr(s.revenue) })), more: Math.max(0, byStudio.length - 5), href: "#cash", link: "Open stage-to-cash" };
   const it = d.queues.invoice_trigger;
+  const itSorted = [...it].sort((a, b) => (Number(b.fee) || 0) - (Number(a.fee) || 0));
   const itValue = it.reduce((a, s) => a + (Number(s.fee) || 0), 0);
-  const evStages: Ev = { title: `${plural(it.length, "completed stage")} without an invoice`, sub: `${inr(itValue)} · marked complete or client-approved, not yet invoiced`, rows: [...it].sort((a, b) => (Number(b.fee) || 0) - (Number(a.fee) || 0)).slice(0, 5).map((s) => ({ k: s.label, d: `${s.studio ?? "—"} · ${(s.stage ?? "").slice(0, 48)}`, v: inr(s.fee) })), more: Math.max(0, it.length - 5), href: "#cash/approvals", link: "Open approvals" };
-  const topClients = [...d.clients].sort((a, b) => b.yetToBill - a.yetToBill);
-  const evYtb: Ev = { title: `${inr(k.yetToBill)} left to bill`, sub: `${plural(k.activeLines, "active line")} · ${inr(k.designYtb)} of it is design value`, rows: topClients.slice(0, 5).map((c) => ({ k: c.client, d: `${plural(c.projects.length, "project")}`, v: inr(c.yetToBill) })), more: Math.max(0, topClients.length - 5), href: "#cash/projects", link: "Open projects" };
+  const evStages: Ev = { title: `${plural(it.length, "completed stage")} without an invoice`, sub: `${inr(itValue)} · marked complete or client-approved, not yet invoiced`, rows: itSorted.slice(0, 5).map((s) => ({ k: s.label, d: `${s.studio ?? "—"} · ${(s.stage ?? "").slice(0, 48)}`, v: inr(s.fee) })), more: Math.max(0, it.length - 5), href: "#cash/approvals", link: "Open approvals" };
 
   // ---- Contracts ----
   const cw = d.queues.contract_watch;
   const lapsed = cw.filter((l) => l.days < 0), ending = cw.filter((l) => l.days >= 0);
+  const lapsedYtb = lapsed.reduce((a, l) => a + (l.yet_to_bill_amount ?? 0), 0);
   const cwRow = (l: (typeof cw)[number]) => ({ k: l.client_name ?? l.project_number, d: `${l.studio ?? "—"} · ${l.days < 0 ? `lapsed ${-l.days} days ago` : l.days === 0 ? "ends today" : `ends in ${l.days} days`}`, v: inr(l.yet_to_bill_amount) });
-  const evLapsed: Ev = { title: `${plural(lapsed.length, "lapsed contract")} with fee unbilled`, sub: `${inr(lapsed.reduce((a, l) => a + (l.yet_to_bill_amount ?? 0), 0))} still to bill · lapsed in the last 6 months`, rows: lapsed.slice(0, 5).map(cwRow), more: Math.max(0, lapsed.length - 5), href: "#agents", link: "Open contract watch" };
+  const evLapsed: Ev = { title: `${plural(lapsed.length, "lapsed contract")} with fee unbilled`, sub: `${inr(lapsedYtb)} still to bill · lapsed in the last 6 months`, rows: lapsed.slice(0, 5).map(cwRow), more: Math.max(0, lapsed.length - 5), href: "#agents", link: "Open contract watch" };
   const evEnding: Ev = { title: `${plural(ending.length, "contract")} ending within 60 days`, sub: `${inr(ending.reduce((a, l) => a + (l.yet_to_bill_amount ?? 0), 0))} still to bill`, rows: ending.slice(0, 5).map(cwRow), more: Math.max(0, ending.length - 5), href: "#agents", link: "Open contract watch" };
+  const topCw = [...(lapsed.length ? lapsed : ending)].sort((a, b) => (b.yet_to_bill_amount ?? 0) - (a.yet_to_bill_amount ?? 0))[0];
 
-  // Confidence: Cash is Low on Zoho sample data; Billing drops to Medium when many tracker lines disagree.
-  const cashConf = sample ? "Low" : "High";
-  const billConf = d.mismatches > 50 ? "Medium" : "High";
-  const allLate = k.outstanding > 0 && k.late >= k.outstanding - 1;
+  // ---- Findings, by priority then impact ----
+  const cashConf: [Level, string] = sample ? ["Low", "Zoho Books is sample data, not the live ledger"]
+    : syncAge != null && syncAge > 1 ? ["Low", `Zoho Books last synced ${ago(syncAge)}; payments since then are missing`]
+    : ["High", `Zoho Books synced ${syncAge == null ? "recently" : ago(syncAge)}`];
+  const billConf: [Level, string] = d.mismatches > 50 ? ["Medium", `${d.mismatches} tracker lines disagree with their billed stages`] : ["High", "based on stages marked complete in the tracker"];
+  const fs: Finding[] = [];
+  if (sections.includes("cash") && k.late > 0 && top) fs.push({
+    id: "cash", pri: "urgent", area: "Cash", impact: k.late, conf: cashConf[0], why: cashConf[1],
+    say: old.length > 1
+      ? <><Fig ev={evTop!}>{top.invoice_number}</Fig> alone is <b>{inr(top.balance)}</b>{shareWords ? <>, {shareWords} everything overdue</> : null}. With the other {count(old.length - 1, "invoice")} over 90 days it makes <Fig ev={evOld}>{inr(oldTotal)}</Fig>.</>
+      : old.length === 1
+        ? <><Fig ev={evTop!}>{top.invoice_number}</Fig> is <b>{inr(top.balance)}</b> and more than 90 days overdue{shareWords ? <>: {shareWords} everything late</> : null}. Clearing it fixes most of the cash picture.</>
+        : <><Fig ev={evOpen}>{plural(lateCount, "invoice")}</Fig> {lateCount === 1 ? "is" : "are"} past due, <b>{inr(k.late)}</b> in all. The largest is <Fig ev={evTop!}>{top.invoice_number}</Fig> at {inr(top.balance)}.</>,
+    context: <><b>{top.customer_name ?? top.invoice_number}</b>{top.project_name ? ` · ${top.project_name}` : ""} · {plural(top.days_overdue ?? 0, "day")} overdue</>,
+    src: `Source: ${plural(k.openCount, "open invoice")} · Zoho Books${sample ? " (sample data)" : ""}`,
+    primary: { label: "Draft chase email", agent: "collections", ref: top.invoice_number },
+    secondary: { label: old.length > 1 ? `Open ${plural(old.length, "invoice")}` : "Open receivables", href: "#cash/receivables" },
+  });
+  if (sections.includes("billing") && it.length > 0) fs.push({
+    id: "billing", pri: "watch", area: "Billing", impact: itValue, conf: billConf[0], why: billConf[1],
+    say: <><Fig ev={evStages}>{plural(it.length, "stage")}</Fig> {it.length === 1 ? "is" : "are"} complete but not invoiced, worth <b>{inr(itValue)}</b>. {change != null && change > 0 ? <>Raising {it.length === 1 ? "it" : "them"} now keeps billing moving after {month}&apos;s {change}% rise.</> : <>Raising {it.length === 1 ? "it" : "them"} now brings the cash forward.</>}</>,
+    context: itSorted[0] ? <>Largest: <b>{itSorted[0].label}</b> ({itSorted[0].studio ?? "—"}){itSorted[0].stage ? ` · ${itSorted[0].stage.slice(0, 48)}` : ""} · {inr(itSorted[0].fee)}</> : undefined,
+    src: "Source: project tracker · billing stages",
+    primary: itSorted[0] ? { label: it.length > 1 ? "Draft request for the largest" : "Draft invoice request", agent: "invoice_trigger", ref: String(itSorted[0].id) } : undefined,
+    secondary: { label: `Review ${plural(it.length, "stage")}`, href: "#cash/approvals" },
+  });
+  if (sections.includes("contracts") && cw.length > 0) fs.push({
+    id: "contracts", pri: lapsed.length ? "watch" : "fyi", area: "Contracts", impact: lapsedYtb, conf: "High", why: "end dates from the tracker, checked against billing",
+    say: lapsed.length
+      ? <><Fig ev={evLapsed}>{plural(lapsed.length, "contract")}</Fig> {lapsed.length === 1 ? "has" : "have"} ended with <b>{inr(lapsedYtb)}</b> still unbilled. Extending {lapsed.length === 1 ? "it" : "them"} keeps the escalation clauses in force.{ending.length ? <> {count(ending.length, "more", true)} end{ending.length === 1 ? "s" : ""} within 60 days.</> : null}</>
+      : <><Fig ev={evEnding}>{plural(ending.length, "contract")}</Fig> end{ending.length === 1 ? "s" : ""} within 60 days with fee still to bill.</>,
+    context: topCw ? <>Largest: <b>{topCw.client_name ?? topCw.project_number}</b> ({topCw.studio ?? "—"}) · {topCw.days < 0 ? `lapsed ${plural(-topCw.days, "day")} ago` : topCw.days === 0 ? "ends today" : `ends in ${plural(topCw.days, "day")}`} · {inr(topCw.yet_to_bill_amount)} to bill</> : undefined,
+    src: "Source: project tracker · contract end dates",
+    primary: topCw ? { label: lapsed.length > 1 ? "Draft extension for the largest" : "Draft extension request", agent: "contract_watch", ref: String(topCw.row_no) } : undefined,
+    secondary: { label: `See ${plural(cw.length, "contract")}`, href: "#agents" },
+  });
+  const rank = { urgent: 0, watch: 1, fyi: 2 };
+  fs.sort((a, b) => rank[a.pri] - rank[b.pri] || b.impact - a.impact);
+
+  // Snooze / Not useful / draft opened / approved: saved per person for today, so it follows them across devices.
+  const [handled, setHandled] = useState<Handled>(initialHandled);
+  const mark = (id: string, v: HandledState | null) => {
+    setHandled((h) => { const n = { ...h }; if (v) n[id] = v; else delete n[id]; return n; });
+    void saveBriefHandled({ day: d.today, id, state: v });
+  };
+  // A draft approved in the draft dialog marks its finding approved.
+  useEffect(() => {
+    for (const f of fs) if (f.primary && approvedRefs.includes(`${f.primary.agent}:${f.primary.ref}`) && handled[f.id] !== "approved") mark(f.id, "approved");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [approvedRefs]);
+  const needYou = fs.filter((f) => f.pri !== "fyi");
+  const isDone = (id: string) => DONE.includes(handled[id]);
+  const open = needYou.filter((f) => !isDone(f.id)).length;
+  const done = fs.filter((f) => isDone(f.id)).length;
+  const waiting = fs.filter((f) => handled[f.id] === "drafted").length;
+  const [fyiOpen, setFyiOpen] = useState(false);
+  const fyiRef = useRef<HTMLDivElement>(null);
+  const showFyi = () => { setFyiOpen(true); setTimeout(() => fyiRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 40); };
+
+  // ---- Header ----
+  const name = firstName(email);
+  const scope = [d.studio, d.client, d.project].filter(Boolean).join(" · ");
+  const trackerAge = syncAge;
+
+  // ---- Freshness: the newest billing month against the last month that has closed ----
+  const lastClosed = prevYm(d.today.slice(0, 7));
+  const stale = !custom && d.reportMonth < lastClosed;
+
+  // ---- Start here: the one line to read if nothing else ----
+  const lead = fs.find((f) => !isDone(f.id));
+  const startHere = !lead ? null
+    : lead.id === "cash" ? (old.length && k.late ? <>Start with <em>collections:</em> {Math.round((oldTotal / k.late) * 100)}% of what is overdue is more than 90 days late.</> : <>Start with <em>collections:</em> {inr(k.late)} is past due.</>)
+    : lead.id === "billing" ? <>Start with <em>invoicing:</em> {plural(it.length, "completed stage")} worth {inr(itValue)} still {it.length === 1 ? "needs" : "need"} an invoice.</>
+    : lapsed.length ? <>Start with <em>contracts:</em> {plural(lapsed.length, "contract")} ended with {inr(lapsedYtb)} still to bill.</>
+    : <>Start with <em>contracts:</em> {plural(ending.length, "contract")} end within 60 days with fee still to bill.</>;
+
+  // ---- KPI strip: Overdue, Ready to invoice, Collected, Billed ----
+  const per = custom ? d.period.label : stale ? "Latest data" : `${mon(d.reportMonth).slice(0, 3)}${closed ? ", latest closed month" : ", month to date"}`;
+  const allLate = k.openCount > 0 && lateCount >= k.openCount;
+  const lastReceipt = d.since.last.receipt;
 
   return (
-    <div className={`bx swap${loading ? " loading" : ""}`}>
-      {!sections.length && <p className="bx-txt">Your role's brief has no billing or cash figures. Studio and people views are under Studios.</p>}
-      {sections.includes("cash") && k.outstanding > 0 && (
-        <div className="bx-sec">
-          <div className="bx-side"><span className="bx-lab">Cash</span><Conf level={cashConf} /></div>
-          <p className="bx-txt">
-            {allLate ? <>All <Fig ev={evOpen}>{inr(k.outstanding)}</Fig> outstanding across <Fig ev={evOpen}>{plural(k.openCount, "open invoice")}</Fig> is past due.</>
-              : <><Fig ev={evOpen}>{inr(k.late)}</Fig> of {inr(k.outstanding)} outstanding across <Fig ev={evOpen}>{plural(k.openCount, "open invoice")}</Fig> is past due.</>}
-            {old.length > 0 && <> {count(old.length, "invoice", true)} over 90 days make{old.length === 1 ? "s" : ""} up <Fig ev={evOld} hot>{inr(oldTotal)}</Fig>{top && evTop && old.length > 1 ? <>, and one of them, <Fig ev={evTop}>{top.invoice_number}</Fig>, is {inr(top.balance)} on its own.</> : "."}</>}
-          </p>
+    <div className={`ab-screen swap${loading ? " loading" : ""}`}>
+      <div className="ab-headrow">
+        <div className="ab-header">
+          <div className="ab-label">{longDate(d.today)}{scope ? ` · ${scope}` : ""}</div>
+          <h1 className="ab-greet">{greeting()}{name ? `, ${name}` : ""}. <span>{open ? `${count(open, "thing", true)} need${open === 1 ? "s" : ""} you today.` : "Nothing needs you today."}</span></h1>
+          <div className="ab-prov">
+            {synced && trackerAge === 0 && <span>Prepared {timeOf(synced)}</span>}
+            <span className="ab-fresh"><i className={`ab-dot${sample || (syncAge ?? 0) > 1 ? " stale" : ""}`} />{sample ? "Zoho Books: sample data" : `Zoho Books synced ${syncAge == null ? "—" : ago(syncAge)}`}</span>
+            <span className="ab-fresh"><i className={`ab-dot${(trackerAge ?? 0) > 1 ? " stale" : ""}`} />Project tracker {trackerAge == null || !synced ? "not imported" : `imported ${niceDate(synced)} · ${ago(trackerAge)}`}</span>
+            <span>{needYou.length} need{needYou.length === 1 ? "s" : ""} you{fyi.length > 0 && <> · <button type="button" className="ab-link" onClick={showFyi}>{fyi.length} for info</button></>}</span>
+          </div>
         </div>
-      )}
-      {sections.includes("billing") && <div className="bx-sec">
-        <div className="bx-side"><span className="bx-lab">Billing</span><Conf level={billConf} /></div>
-        <p className="bx-txt">
-          {month} billing {change == null ? "came to" : change >= 0 ? "rose to" : "fell to"} <Fig ev={evBilled}>{inr(k.billedMonth)}</Fig>{change != null ? <>, {change >= 0 ? "up" : "down"} {Math.abs(change)}% on {prevMonth}.</> : "."}
-          {it.length > 0 && <> <Fig ev={evStages}>{plural(it.length, "completed stage")}</Fig> worth {inr(itValue)} {it.length === 1 ? "is" : "are"} still waiting for an invoice, and</>}
-          {" "}<Fig ev={evYtb}>{inr(k.yetToBill)}</Fig> is left to bill across {d.studio ? "the studio" : d.project ? "the project" : "the portfolio"}.
-        </p>
-      </div>}
-      {sections.includes("contracts") && cw.length > 0 && (
-        <div className="bx-sec">
-          <div className="bx-side"><span className="bx-lab">Contracts</span><Conf level="High" /></div>
-          <p className="bx-txt">
-            {lapsed.length > 0 && <><Fig ev={evLapsed}>{plural(lapsed.length, "contract")}</Fig> {lapsed.length === 1 ? "has" : "have"} lapsed with fee still unbilled. Extending {lapsed.length === 1 ? "it" : "them"} protects the value before escalation clauses are lost.</>}
-            {ending.length > 0 && <>{lapsed.length ? " " : ""}<Fig ev={evEnding}>{plural(ending.length, "more contract")}</Fig> end{ending.length === 1 ? "s" : ""} within 60 days.</>}
-          </p>
+        <div className="ab-side">
+          {rangePicker}
+          {needYou.length > 0 && <div className="ab-progress">
+            <div className="row">{done} of {fs.length} handled <span>{waiting ? `${plural(waiting, "draft")} waiting` : `${fs.length ? Math.round((done / fs.length) * 100) : 0}%`}</span></div>
+            <div className="ab-track"><div className="ab-fill" style={{ width: `${fs.length ? (done / fs.length) * 100 : 0}%` }} /></div>
+          </div>}
         </div>
-      )}
+      </div>
+
+      {startHere && <p className="ab-start">{startHere}</p>}
+
+      <div className="ab-section">
+        <div className="ab-kpis num">
+          <div className={`ab-kpi${k.late > 0 ? " urgent" : ""}`}><div className="k">Overdue</div><div className="v">{k.late > 0 ? inr(k.late) : "None"}</div>
+            <div className="p">{k.late > 0 ? (allLate ? `All ${plural(k.openCount, "open invoice")} past due` : `${lateCount} of ${plural(k.openCount, "open invoice")} past due`) : `${plural(k.openCount, "open invoice")}, none late`}</div></div>
+          <div className="ab-kpi"><div className="k">Ready to invoice</div><div className="v">{it.length ? inr(itValue) : "None"}</div><div className="p">{it.length ? plural(it.length, "completed stage") : "Every completed stage is invoiced"}{stale ? ` · data to ${mon(d.reportMonth).slice(0, 3)}` : ""}</div></div>
+          {k.collectedMonth > 0 && !sample
+            ? <div className="ab-kpi"><div className="k">Collected</div><div className="v">{inr(k.collectedMonth)}</div><div className="p">{per}</div></div>
+            : sample
+              ? <div className="ab-kpi gap"><div className="k">Collected</div>
+                  {zohoHref ? <a className="ab-connect" href={zohoHref}>Connect Zoho Books →</a> : <div className="v">Not connected</div>}
+                  <div className="p">Showing sample data until the live ledger is linked</div></div>
+              : <div className="ab-kpi gap"><div className="k">Collected</div><div className="v">None recorded</div>
+                  <div className="p">No receipts in {custom ? "this period" : mon(d.reportMonth)}{lastReceipt ? ` · last on ${niceDate(lastReceipt)}` : ""}</div></div>}
+          <div className="ab-kpi"><div className="k">Billed{stale ? ` · ${mon(d.reportMonth).slice(0, 3)} ${d.reportMonth.slice(0, 4)}` : ""}</div><div className="v">{inr(k.billedMonth)}</div>
+            <div className="p">{per}{change != null && <> · <span className={`ab-delta ${change >= 0 ? "up" : "down"}`}>{change >= 0 ? "↑" : "↓"} {Math.abs(change)}% vs {custom ? "previous" : prevMonth.slice(0, 3)}</span></>}</div></div>
+        </div>
+        <div className="ab-portfolio">Portfolio <b>{inr(k.contract)}</b> · <b>{inr(k.yetToBill)}</b> still to bill</div>
+      </div>
+
+      {/* One card for every finding: a single region to scan (common region), rows in priority order with the same
+          anatomy (tag column, sentence, context, confidence + source, actions), hairlines between them. */}
+      <section className="ab-findings" aria-labelledby="ab-findings-h">
+        <div className="ab-findings-head">
+          <h2 id="ab-findings-h" className="ab-label">{fs.length ? "Needs you · by priority" : "Findings"}</h2>
+          {fs.length > 0 && <span className="ab-src">{plural(fs.length, "finding")} · sorted by priority, then value</span>}
+        </div>
+        {!sections.length && <p className="ab-empty">Your role&apos;s brief has no billing or cash figures. Studio and people views are under Studios.</p>}
+        {sections.length > 0 && !fs.length && <p className="ab-empty">Nothing is overdue, waiting for an invoice or past its contract end.</p>}
+        {fs.map((f) => {
+          const h = handled[f.id];
+          const tag = <div className="ab-tagcol"><span className={`ab-pri ${f.pri}`}>{f.pri === "urgent" ? "Urgent" : f.pri === "watch" ? "Watch" : "FYI"}</span><span className="ab-label">{f.area}</span></div>;
+          if (h === "snoozed" || h === "dismissed" || h === "approved") return (
+            <div key={f.id} className="ab-item ab-folded">
+              {tag}
+              <div className="ab-foldline"><span>{h === "snoozed" ? "Snoozed until tomorrow" : h === "dismissed" ? "Marked not useful" : "Approved · send it from your mailbox"}</span>
+                {h !== "approved" && <button type="button" className="ab-btn ghost" onClick={() => mark(f.id, null)}>Undo</button>}</div>
+            </div>
+          );
+          return (
+            <article key={f.id} className="ab-item">
+              {tag}
+              <div className="ab-body">
+                <p className="say">{f.say}</p>
+                {f.context && <div className="ab-context">{f.context}</div>}
+                <div className="ab-meta"><Conf level={f.conf} why={f.why} /><span className="ab-src">{f.src}</span></div>
+                <div className="ab-actions">
+                  {h === "drafted" && f.primary
+                    ? <><span className="ab-approve">Draft waiting · needs your approval</span>
+                        <button type="button" className="ab-btn primary" onClick={() => onDraft(f.primary!.agent, f.primary!.ref)}>Review &amp; approve</button></>
+                    : f.primary && <button type="button" className="ab-btn primary" onClick={() => { onDraft(f.primary!.agent, f.primary!.ref); mark(f.id, "drafted"); }}>{f.primary.label}</button>}
+                  {f.secondary && <a className="ab-btn" href={f.secondary.href}>{f.secondary.label}</a>}
+                  <div className="ab-feedback">
+                    <button type="button" className="ab-btn ghost" onClick={() => mark(f.id, "snoozed")}>Snooze</button>
+                    <button type="button" className="ab-btn ghost" onClick={() => mark(f.id, "dismissed")}>Not useful</button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+        {fyi.length > 0 && (
+          <div className="ab-fyi" ref={fyiRef}>
+            <button type="button" className="ab-fyi-toggle" aria-expanded={fyiOpen} onClick={() => setFyiOpen(!fyiOpen)}>
+              <span className="ab-pri fyi">FYI</span><span>{plural(fyi.length, "more item")} for information · nothing to do today</span><span className="ab-fyi-chev" aria-hidden="true">{fyiOpen ? "▴" : "▾"}</span>
+            </button>
+            {fyiOpen && <ul className="ab-fyi-list">
+              {fyi.map((x) => <li key={x.id}><span>{x.fact}</span>{x.href !== "#brief" && <a className="ab-link" href={x.href}>{x.label}</a>}</li>)}
+            </ul>}
+          </div>
+        )}
+      </section>
+
+      {children}
     </div>
   );
 }
+

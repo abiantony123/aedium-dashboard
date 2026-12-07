@@ -19,11 +19,11 @@ const SUGGEST: { tag: string; q: string }[] = [
 ];
 
 type Source = { n: number; document_id: number; label: string; cited: string; file?: boolean };
-type Turn = { id: number; q: string; a: string | null; trace: string[]; sources?: Source[]; error?: boolean };
+type Turn = { id: number; q: string; a: string | null; trace: string[]; sources?: Source[]; error?: boolean; stopped?: boolean };
 const MODE_LABEL: Record<string, string> = { legal: "Legal", finance: "Finance", project: "Project" };
 
 // `starter` / `starterSource` are still passed by the dashboard; the copilot no longer shows a starter message.
-export default function Ask({ d, studioPick, controls }: { d: Dash & { studio: string | null }; studioPick: React.ReactNode; starter?: string; starterSource?: "llm" | "rules"; controls?: React.ReactNode }) {
+export default function Ask({ d, studioPick, controls, question }: { d: Dash & { studio: string | null }; studioPick: React.ReactNode; starter?: string; starterSource?: "llm" | "rules"; controls?: React.ReactNode; question?: { q: string; n: number } | null }) {
   const [q, setQ] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [open, setOpen] = useState<number | null>(null);
@@ -32,6 +32,7 @@ export default function Ask({ d, studioPick, controls }: { d: Dash & { studio: s
   const empty = turns.length === 0;
   const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   // Document departments this role may search (Legal / Finance / Project); empty = no document search.
   const [depts, setDepts] = useState<string[]>([]);
@@ -53,12 +54,28 @@ export default function Ask({ d, studioPick, controls }: { d: Dash & { studio: s
     const history = turns.filter((x) => x.a && !x.error).slice(-4).map((x) => ({ q: x.q, a: x.a! }));
     setTurns((p) => [...p, { id, q: t, a: null, trace: [] }]); setQ("");
     const done = (patch: Partial<Turn>) => setTurns((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    const ctrl = new AbortController(); abortRef.current = ctrl;
     try {
-      const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: t, studio: d.studio, history, mode: mode === "all" ? null : mode }) });
+      const r = await fetch("/api/ask", { method: "POST", signal: ctrl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ question: t, studio: d.studio, history, mode: mode === "all" ? null : mode }) });
       const j = await r.json();
       done({ a: j.answer ?? j.error ?? "No answer came back.", trace: j.trace ?? [], sources: Array.isArray(j.sources) ? j.sources : [], error: !j.answer });
-    } catch { done({ a: "The request did not reach the server. Check your connection and try again.", error: true }); }
+    } catch {
+      if (ctrl.signal.aborted) done({ a: "You stopped this answer.", error: true, stopped: true });
+      else done({ a: "The request did not reach the server. Check your connection and try again.", error: true });
+    } finally { if (abortRef.current === ctrl) abortRef.current = null; }
   }
+  const stop = () => abortRef.current?.abort();
+
+  // Back to the box once an answer lands, so a follow-up can be typed straight away.
+  useEffect(() => { if (!busy && turns.length) boxRef.current?.focus(); }, [busy, turns.length]);
+
+  // A question handed over from elsewhere (the Brief's ask bar, "Ask why"): ask it once per request.
+  const askedN = useRef<number | null>(null);
+  useEffect(() => {
+    if (!question || askedN.current === question.n) return;
+    askedN.current = question.n; void ask(question.q);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question]);
 
   const copy = async (t: Turn) => { try { await navigator.clipboard.writeText(t.a ?? ""); setCopied(t.id); setTimeout(() => setCopied(null), 1500); } catch { /* clipboard blocked */ } };
 
@@ -68,14 +85,18 @@ export default function Ask({ d, studioPick, controls }: { d: Dash & { studio: s
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(q); } }}
         placeholder={empty ? "Ask anything about projects, invoices, studios, contracts or billing…" : "Ask a follow-up…"} />
       <div className="cp-tools">
-        {depts.length > 0 && (
-          <select id="askMode" className="cp-mode" aria-label="Documents to search" value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="all">All documents</option>
-            {depts.map((x) => <option key={x} value={x}>{MODE_LABEL[x] ?? x}</option>)}
-          </select>
-        )}
-        {studioPick}
-        <button className="cp-send" disabled={busy || !q.trim()} aria-label="Send">{busy ? "…" : "↑"}</button>
+        <div className="cp-opts">
+          {depts.length > 0 && (
+            <select id="askMode" className="cp-mode" aria-label="Documents to search" value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="all">All documents</option>
+              {depts.map((x) => <option key={x} value={x}>{MODE_LABEL[x] ?? x}</option>)}
+            </select>
+          )}
+          {studioPick}
+        </div>
+        {busy
+          ? <button type="button" className="cp-send stop" onClick={stop} aria-label="Stop answering" title="Stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg></button>
+          : <button type="submit" className="cp-send" disabled={!q.trim()} aria-label="Send" title="Send (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /></svg></button>}
       </div>
     </form>
   );
@@ -112,7 +133,7 @@ export default function Ask({ d, studioPick, controls }: { d: Dash & { studio: s
                       <div className="cp-text cp-wait"><span className="cp-dots" aria-hidden><i /><i /><i /></span>Reading the tracker and Zoho Books…</div>
                     ) : (
                       <>
-                        <div className={`cp-text${t.error ? " err" : ""}`}>{t.a}</div>
+                        <div className={`cp-text${t.stopped ? " stopped" : t.error ? " err" : ""}`}>{t.a}</div>
                         {!!t.sources?.length && (
                           <ol className="cp-src" aria-label="Cited documents">
                             {t.sources.map((s) => (
@@ -138,7 +159,7 @@ export default function Ask({ d, studioPick, controls }: { d: Dash & { studio: s
             <div ref={endRef} />
           </div>
           {composer}
-          <p className="cp-note">Enter to send · Shift+Enter for a new line</p>
+          <p className="cp-note">Enter to send · Shift+Enter for a new line · answers can be wrong, check the sources</p>
         </>
       )}
     </section>

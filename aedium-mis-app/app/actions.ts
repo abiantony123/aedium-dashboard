@@ -17,6 +17,7 @@ import { departmentsFor } from "@/lib/kb";
 import { library, removeLegalDoc, reindexLegalDoc } from "@/lib/kb-docs";
 import { KB_BUCKET } from "@/lib/kb-index";
 import { clientCatalog } from "@/lib/data";
+import { setBriefHandled, type HandledState } from "@/lib/brief-handled";
 
 type Result = { ok: true; message: string } | { ok: false; message: string };
 
@@ -45,6 +46,14 @@ export async function decide(input: { agent: AgentName; ref: string; decision: "
     await logUiAction(actor, "decide_agent_item", input);
     if (input.decision === "dismissed") return done("Dismissed");
     return done({ collections: "Approved. Send the reminder from your mailbox.", invoice_trigger: "Sent to Finance's queue", contract_watch: "Approved. Start the extension with the client." }[input.agent]);
+  } catch (e) { return fail(e); }
+}
+// Brief: snooze / not useful / draft opened / approved, per person and day. No revalidate: the Brief already shows it.
+export async function saveBriefHandled(input: { day: string; id: string; state: HandledState | null }): Promise<Result> {
+  try {
+    const { sb, actor } = await me();
+    await setBriefHandled(sb, actor.email, input.day, input.id, input.state);
+    return { ok: true, message: "Saved" };
   } catch (e) { return fail(e); }
 }
 export async function getDraft(input: { agent: AgentName; ref: string }) {

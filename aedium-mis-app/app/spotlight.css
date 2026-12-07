@@ -1,0 +1,127 @@
+/* ===== Ask: nav tab + top spotlight (Ctrl+K) =====
+   The Ask tab sits in the menu bar after RAG and opens a spotlight: a centred panel near the top of the screen over
+   a dimmed, blurred page. Colours come from app tokens, so light, dark and the aurora glass theme all apply. */
+
+/* Nav tab: same size and shape as the other tabs, plus a quiet shortcut hint */
+.tabs .tab-ask{height:42px;padding:0 16px 0 18px;display:flex;align-items:center;gap:8px;border-radius:999px;border:0;background:none;color:var(--muted);font:inherit;font-size:16px;cursor:pointer;white-space:nowrap}
+.tabs .tab-ask:hover{color:var(--fg)}
+.tabs .tab-ask.on{background:var(--raised);color:var(--fg)}
+.tabs .tab-ask:focus-visible{outline:2px solid var(--acc-text);outline-offset:2px}
+.tab-ask-ico{color:var(--acc-text);font-size:14px}
+.tab-kbd{font:500 11px/1 var(--font);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:4px 6px;letter-spacing:.02em}
+.tab-ask.on .tab-kbd{border-color:transparent}
+@media (prefers-reduced-motion:no-preference){.tabs .tab-ask{transition:background .15s,color .15s}}
+
+/* Spotlight overlay */
+.spot{position:fixed;inset:0;z-index:80;display:flex;justify-content:center;align-items:flex-start;padding:10vh 16px 16px;background:rgb(0 0 0 / .42);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font-size:15px}
+.spot[hidden]{display:none}
+body.spot-open{overflow:hidden}
+.spot-panel{width:min(760px,100%);max-height:min(78vh,820px);display:flex;flex-direction:column;border-radius:24px;overflow:hidden;background:var(--surface);border:1px solid var(--border);box-shadow:0 30px 80px rgb(0 0 0 / .35)}
+@media (prefers-reduced-motion:no-preference){.spot:not([hidden]) .spot-panel{animation:spot-in .16s ease-out}}
+@keyframes spot-in{from{opacity:0;transform:translateY(-8px) scale(.985)}to{opacity:1;transform:none}}
+
+/* The chat inside: compact header, input first, suggestions as a list, thread scrolls inside the panel */
+.spot .cp{margin:0;max-width:none;min-height:0;flex:1;display:flex;flex-direction:column;border:0;border-radius:0;box-shadow:none;background:transparent;overflow:hidden}
+.spot .cp-head{padding:12px 14px 12px 18px}
+.spot .cp-logo{width:30px;height:30px;font-size:14px}
+.spot-esc{font:500 11px/1 var(--font);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:4px 6px;align-self:center;margin-right:4px}
+.spot .cp-start{flex:1;justify-content:flex-start;align-items:stretch;gap:12px;padding:16px 18px 14px;max-width:none;overflow-y:auto}
+.spot .cp-start h1{display:none}
+.spot .cp-compose.big textarea{font-size:16px;min-height:56px}
+.spot .cp-sugg{display:flex;flex-direction:column;gap:0;width:100%}
+.spot .cp-sugg small{display:none}
+.spot .cp-sugg button{display:flex;flex-direction:row;align-items:center;gap:10px;padding:10px 8px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:14px;line-height:1.35;text-align:left}
+.spot .cp-sugg button::before{content:"↗";flex:none;font-size:13px;color:var(--acc-text)}
+.spot .cp-sugg button:hover,.spot .cp-sugg button:focus-visible{background:var(--hover);color:var(--fg)}
+.spot .cp-sugg button:nth-child(n+6){display:none}
+.spot .cp-note{text-align:left;margin:2px 8px 0}
+.spot .cp-thread{padding:18px 18px 8px;min-height:0}
+.spot .cp-compose{margin:6px 12px 12px}
+.spot .cp-tools select{height:34px;font-size:13px;padding:0 10px;border-radius:999px;max-width:180px}
+.spot .cp-start,.spot .cp{overflow-x:hidden}
+
+/* Phones: full-width sheet from the top; hide the shortcut hints */
+@media (max-width:760px){
+  .spot{padding:0;align-items:stretch}
+  .spot-panel{width:100%;max-height:none;height:100%;border-radius:0;border:0}
+  .tab-kbd,.spot-esc{display:none}
+  .tabs .tab-ask{height:38px;padding:0 15px;font-size:14.5px;flex:0 0 auto;margin-right:24px}
+}
+
+/* ===== Chat polish (Dec 2026): one centred reading column, a composer with the text on top, option chips
+   bottom-left and a round send / stop button bottom-right, thin scrollbars, quiet header actions. ===== */
+.spot .cp-head{padding:14px 14px 14px 20px;border-bottom:1px solid var(--line)}
+.spot .cp-new{height:32px;padding:0 12px 0 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.spot .cp-new::before{content:"+";font-size:17px;line-height:1;font-weight:400;color:var(--muted)}
+.spot .cp-new:hover:not(:disabled){background:var(--hover)}
+
+/* Thread: messages share the composer's column */
+.spot .cp-thread{padding:24px 0 16px;gap:28px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--fg) 20%,transparent) transparent}
+.spot .cp-turn{width:100%;max-width:700px;margin:0 auto;padding:0 24px;box-sizing:border-box;gap:18px}
+.spot .cp-msg.me .cp-text{background:var(--raised);border-radius:18px 18px 4px 18px;padding:10px 16px;max-width:80%;font-size:15px;line-height:1.5}
+.spot .cp-msg.ai{gap:14px}
+.spot .cp-msg.ai .cp-text{font-size:15px;line-height:1.7;padding-top:3px}
+.spot .cp-av{width:28px;height:28px;font-size:12px}
+.spot .cp-foot{margin-top:12px;gap:4px 14px}
+.cp-text.stopped{color:var(--muted);font-style:italic}
+
+/* Composer */
+.spot .cp-compose,.spot .cp-compose.big{position:static;box-sizing:border-box;width:calc(100% - 32px);max-width:652px;margin:4px auto 0;display:flex;flex-direction:column;align-items:stretch;gap:6px;
+  padding:12px 10px 10px 16px;border-radius:22px;border:1px solid var(--border);background:var(--surface);
+  box-shadow:0 1px 2px rgb(0 0 0 / .05),0 10px 30px -16px rgb(0 0 0 / .35);transition:border-color .15s,box-shadow .15s}
+.spot .cp-start .cp-compose{width:100%;max-width:none;margin:0}
+.spot .cp-compose:focus-within{border-color:color-mix(in srgb,var(--acc-text) 55%,var(--border));box-shadow:0 0 0 3px color-mix(in srgb,var(--acc-text) 14%,transparent),0 10px 30px -16px rgb(0 0 0 / .35)}
+.spot .cp-compose textarea{width:100%;box-sizing:border-box;padding:4px 6px 4px 0;font-size:15.5px;line-height:1.5;min-height:28px;max-height:200px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--fg) 20%,transparent) transparent}
+.spot .cp-compose.big textarea{min-height:60px;font-size:16px}
+.spot .cp-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cp-opts{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+
+/* Option chips: the document filter and the studio picker look the same */
+.spot .cp-opts select,.spot .cp-opts .pill{height:30px;border-radius:999px;border:1px solid var(--line);background-color:transparent;color:var(--muted);font:inherit;font-size:12.5px;box-shadow:none}
+.spot .cp-opts select{-webkit-appearance:none;appearance:none;padding:0 28px 0 12px;max-width:180px;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%238C88A6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center;background-size:11px}
+.spot .cp-opts .pill{display:inline-flex;align-items:center;padding:0;min-width:0}
+.spot .cp-opts .pill select{height:28px;border:0;border-radius:999px;background-color:transparent}
+.spot .cp-opts select:hover,.spot .cp-opts .pill:hover{color:var(--fg);background-color:var(--hover)}
+.spot .cp-opts select:focus-visible{outline:2px solid var(--acc-text);outline-offset:1px}
+.spot .cp-opts .pill[data-on],.spot .cp-opts .pill[data-on] select{color:var(--acc-text)}
+
+/* Send / stop */
+.spot .cp-send{width:36px;height:36px;flex:none;border-radius:50%;border:0;display:grid;place-items:center;padding:0;cursor:pointer;background:var(--acc-fill);color:var(--acc-ink);transition:background .15s,color .15s,transform .1s}
+.spot .cp-send svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.spot .cp-send.stop svg{fill:currentColor;stroke:none}
+.spot .cp-send.stop{background:var(--fg);color:var(--bg)}
+.spot .cp-send:disabled{opacity:1;cursor:default;background:var(--raised);color:var(--muted)}
+.spot .cp-send:not(:disabled):active{transform:scale(.93)}
+.spot .cp-send:focus-visible{outline:2px solid var(--acc-text);outline-offset:2px}
+.spot .cp-compose.big .cp-send{width:36px;height:36px;margin-left:0}
+
+.spot .cp-thread~.cp-note{margin:8px auto 12px;text-align:center;font-size:11.5px;color:var(--muted)}
+
+@media (max-width:760px){
+  .spot .cp-turn{padding:0 14px}
+  .spot .cp-compose,.spot .cp-compose.big{width:calc(100% - 20px)}
+  .spot .cp-start .cp-compose{width:100%}
+  .spot .cp-opts select{max-width:140px}
+}
+
+/* Aurora glass */
+body.aurora .spot .cp-head{border-bottom-color:rgba(255,255,255,.08)}
+body.aurora .spot .cp-new{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.03);color:#EDEBFA}
+body.aurora .spot .cp-new:hover:not(:disabled){background:rgba(255,255,255,.08)}
+body.aurora .spot .cp-msg.me .cp-text{background:rgba(255,255,255,.08)}
+body.aurora .spot .cp-compose,body.aurora .spot .cp-compose.big{background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 12px 32px -16px rgba(4,2,14,.7)}
+body.aurora .spot .cp-compose:focus-within{border-color:rgba(53,224,242,.55);box-shadow:0 0 0 3px rgba(53,224,242,.12),0 12px 32px -16px rgba(4,2,14,.7)}
+body.aurora .spot .cp-opts select,body.aurora .spot .cp-opts .pill{border-color:rgba(255,255,255,.12);color:#ABA6C8;color-scheme:dark}
+body.aurora .spot .cp-opts .pill select{border:0}
+body.aurora .spot .cp-opts select:hover,body.aurora .spot .cp-opts .pill:hover{background-color:rgba(255,255,255,.07);color:#EDEBFA}
+body.aurora .spot .cp-opts .pill[data-on],body.aurora .spot .cp-opts .pill[data-on] select{color:#4FE6F6}
+body.aurora .spot .cp-send:disabled{background:rgba(255,255,255,.08);color:#7F7A9C}
+body.aurora .spot .cp-send.stop{background:#EDEBFA;color:#14102A}
+.spot .cp-opts .studio-pick::after{display:none}
+.spot .cp-compose,.spot .cp-compose.big{flex-wrap:nowrap}
+.spot .cp-compose textarea{flex-basis:auto}
+.spot .cp-tools{margin-left:0}
+.spot .cp-new{white-space:nowrap}
+.spot .cp-start{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--fg) 20%,transparent) transparent}
