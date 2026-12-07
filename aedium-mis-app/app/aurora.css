@@ -1,0 +1,176 @@
+/* ===== Aurora theme (dark only) =====
+   Deep near-black page with violet and teal glows, frosted-glass cards, cyan accent.
+   Colour, background and surface treatment only: layout, sizes, cards, metrics, menus and text are unchanged.
+   Applied by dashboard.tsx as body.aurora whenever the dark scheme is active (every page). */
+
+body.aurora{
+  /* surfaces: translucent so the glow shows through the glass */
+  --bg:#07060D;
+  --surface:rgba(24,18,48,.52);
+  --raised:rgba(255,255,255,.09);
+  --line:rgba(255,255,255,.07);
+  --border:rgba(255,255,255,.16);
+  --hover:rgba(255,255,255,.06);
+  --fg:#F5F3FF;
+  --muted:#ABA6C8;
+  --dim:#7E7A9C;
+  --shadow:rgba(4,2,14,.6);
+
+  /* status colours from the reference: teal-green up, amber watch, coral late */
+  --green:#5EE6C0;
+  --amber:#FFB547;
+  --pink-text:#FF6F8A;
+  --pink:#FF5C7A;
+  --blue-soft:#9C8CFF;
+  --coral:#FF5C7A;
+
+  /* accent: cyan with dark ink */
+  --cyan:#35E0F2;
+  --acc-text:#4FE6F6;
+  --acc-fill:#35E0F2;
+  --acc-ink:#04131A;
+  --violet:#5B3FD6;
+  accent-color:#35E0F2;
+
+  /* the old lime tokens point at cyan so the trend and receivables cards follow */
+  --lime:#35E0F2; --lime-text:#4FE6F6; --lime-ink:#04131A; --lime-fill:#35E0F2;
+  --lime-soft:rgba(53,224,242,.12);
+  --slate:#9C8CFF; --aqua:#5EE6C0;
+  --fit:rgba(245,243,255,.55);
+  --hl:#35E0F2; --hl2:#9C8CFF; --hl3:#8F89B5;
+  --age0:#35E0F2; --age1:#9C8CFF; --age2:#FFB547; --age3:#FF5C7A;
+
+  /* hero cards become glass too */
+  --hero-bg:rgba(24,18,48,.52); --hero-fg:#F5F3FF; --hero-sub:#B9B2E6; --hero-eyebrow:#4FE6F6;
+  --hero-edge:rgba(255,255,255,.09); --hero-line:rgba(53,224,242,.45);
+  --hero-inv-bg:#35E0F2; --hero-inv-fg:#04131A; --hero-chip:rgba(255,255,255,.07);
+  --hero-hi:#5EE6C0; --hero-mid:#FFB547; --hero-lo:#FF6F8A;
+  --hero-hover:rgba(255,255,255,.06); --hero-under:#4FE6F6;
+
+  background:#07060D;
+}
+
+/* background glows: violet top-left, purple right, teal at the bottom */
+body.aurora::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(60vw 48vw at 4% -6%, rgba(112,52,230,.55), transparent 62%),
+    radial-gradient(46vw 46vw at 82% 62%, rgba(92,36,210,.38), transparent 66%),
+    radial-gradient(34vw 24vw at 40% 104%, rgba(24,150,190,.42), transparent 70%),
+    radial-gradient(40vw 30vw at 98% 0%, rgba(70,30,160,.22), transparent 70%),
+    #07060D;
+}
+
+/* glass surfaces */
+body.aurora .card,
+body.aurora .brief,
+body.aurora .aicol,
+body.aurora .gate,
+body.aurora .mult,
+body.aurora .f1-what,
+body.aurora .f2-cash,
+body.aurora .f4-how,
+body.aurora .tabs,
+body.aurora .icon,
+body.aurora .ask-btn,
+body.aurora .askp-panel,
+body.aurora .bell-pop,
+body.aurora .me-pop{
+  background:linear-gradient(180deg,rgba(34,24,70,.50),rgba(16,11,34,.50));
+  border-color:rgba(255,255,255,.09);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);
+  backdrop-filter:blur(18px) saturate(140%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 50px rgba(4,2,14,.35);
+}
+body.aurora .icon,body.aurora .ask-btn{box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+body.aurora .icon:hover,body.aurora .ask-btn:hover{background:rgba(255,255,255,.08)}
+/* popovers sit over busy content, so make them more opaque */
+body.aurora .bell-pop,body.aurora .me-pop{background:rgba(20,14,42,.92)}
+
+/* brief card: drop the lime fill, keep everything else */
+body.aurora .brief{
+  --hero-bg:rgba(24,18,48,.52); --hero-fg:#F5F3FF; --hero-sub:#B9B2E6; --hero-eyebrow:#4FE6F6;
+  --hero-edge:rgba(255,255,255,.09); --hero-line:rgba(53,224,242,.45);
+  --hero-inv-bg:#35E0F2; --hero-inv-fg:#04131A; --hero-chip:rgba(255,255,255,.07);
+  --hero-hi:#5EE6C0; --hero-mid:#FFB547; --hero-lo:#FF6F8A;
+  --hero-hover:rgba(255,255,255,.06); --hero-under:#4FE6F6;
+}
+body.aurora .brief .bx-fig.hot{background:rgba(53,224,242,.14);border-bottom-color:#35E0F2;color:#4FE6F6}
+body.aurora .brief .bx-fig.hot:hover{background:rgba(53,224,242,.22)}
+
+/* navigation: violet pill for the active tab, cyan for sub-tabs */
+body.aurora .tabs a{color:#C9C4E6}
+body.aurora .tabs a:hover{color:#fff}
+body.aurora .tabs a[aria-current="page"]{background:rgba(91,63,214,.55);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+body.aurora .subtabs a[aria-current="page"],body.aurora .cx-tabs a.on{background:#35E0F2;color:#04131A}
+body.aurora .subtabs a[aria-current="page"]:hover{color:#04131A}
+body.aurora .subtabs a[aria-current="page"] .cnt.pink,body.aurora .cx-tabs a.on .cx-n{background:#04131A;color:#35E0F2}
+
+/* buttons: solid cyan for primary, cyan outline for secondary */
+body.aurora .pill{border-color:rgba(53,224,242,.42);color:#D9FBFF}
+body.aurora .pill:hover{background:rgba(53,224,242,.08)}
+body.aurora .pill.pink,body.aurora .kpill.pink,body.aurora .drp-apply,body.aurora .cp-send{background:#35E0F2;border-color:#35E0F2;color:#04131A}
+body.aurora .pill.pink:hover{background:#5BE8F6}
+body.aurora .avatar{background:#35E0F2;color:#04131A}
+body.aurora .ask-btn.on{background:#35E0F2;color:#04131A}
+body.aurora .cash-bar .acts > button.pill,body.aurora .cash-bar .acts > span.pill{border-color:transparent;color:var(--muted)}
+
+/* trend card (Brief) */
+body.aurora .tc .tc-good{color:#5EE6C0} body.aurora .tc .tc-bad{color:#FF6F8A}
+body.aurora .tc-tabs button.on,body.aurora .tc-range button.on{background:#35E0F2;color:#04131A}
+body.aurora .tc-n{background:#35E0F2;color:#04131A}
+body.aurora .tc-tabs button.on .tc-n{background:#04131A;color:#35E0F2}
+body.aurora .tc-verdict.tc-good{background:rgba(53,224,242,.10)}
+body.aurora .tc-pt{background:#35E0F2}
+body.aurora .tc-pt.on{background:#04131A;border-color:#35E0F2}
+body.aurora .tc-pt:focus-visible{outline-color:#35E0F2}
+body.aurora .tc-mult{border-color:rgba(255,255,255,.08)}
+body.aurora .tc-mult:hover{border-color:rgba(255,255,255,.16)}
+body.aurora .tc-mult.on{border-color:#35E0F2;background:rgba(53,224,242,.06)}
+body.aurora .tc-mult.on .tc-mt span:first-child{color:#4FE6F6}
+
+/* late receivables card (Brief) */
+body.aurora .lr-link{color:#4FE6F6}
+body.aurora .lr-pct b{color:#FF6F8A}
+body.aurora .lr-track i{background:#35E0F2}
+body.aurora .lr-tip{background:rgba(20,14,42,.94)}
+
+/* Cash: highlight tiles and bars in cyan */
+body.aurora .cx-stage.hot,body.aurora .stage.hot{background:#35E0F2;border-color:#35E0F2;color:#04131A}
+body.aurora .abars .hot i,body.aurora .cx-track i.hot{background:#35E0F2}
+body.aurora .kd-ico:not(.off){background:#35E0F2;color:#04131A}
+body.aurora .tl-node.active{border-color:#35E0F2;box-shadow:0 0 0 1px #35E0F2}
+body.aurora .tl-today{background:#35E0F2} body.aurora .tl-today span{color:#4FE6F6}
+body.aurora .bar .b1{background:#35E0F2}
+
+/* Plan and Studios: FY outlook / multiplier card and Forecast cash card were lime; now glass with cyan */
+body.aurora .mult,body.aurora .f2-cash{
+  --hero-bg:rgba(24,18,48,.52); --hero-fg:#F5F3FF; --hero-sub:#B9B2E6; --hero-eyebrow:#4FE6F6;
+  --hero-edge:rgba(255,255,255,.09); --hero-line:rgba(53,224,242,.45);
+  --hero-inv-bg:#35E0F2; --hero-inv-fg:#04131A;
+}
+body.aurora .mult .mtrack{background:rgba(255,255,255,.08)}
+body.aurora .p-bar i,body.aurora .p-cols .f{background:#35E0F2}
+body.aurora .f2-track .l,body.aurora .f2-range i,body.aurora .f2-share i{background:#35E0F2}
+body.aurora .f2-p i{background:#9C8CFF}
+body.aurora .f2-coll{background:#9C8CFF}
+body.aurora .f2-coll-v{color:#B9B2E6}
+body.aurora [class^="f2-"] .t-blue,body.aurora [class*=" f2-"] .t-blue{color:#4FE6F6}
+body.aurora .f4-stake{background:#35E0F2;border-color:#35E0F2;color:#04131A}
+body.aurora .f1-item.on,body.aurora .f4-item.on{border-color:#35E0F2}
+
+/* things that scroll over content or float above it need a solid fill, not glass */
+body.aurora .t-scroll th,body.aurora .t-scroll .rn{background:#1C1636}
+body.aurora .cp-compose{background:#1E1838}
+body.aurora dialog.sheet,body.aurora .f-modal .sheet{background:rgba(20,14,42,.96);border-color:rgba(255,255,255,.1)}
+body.aurora dialog.sheet::backdrop{background:rgba(7,6,13,.6);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+body.aurora select option{background:#1C1636;color:#F5F3FF}
+
+/* ask panel: maximised backdrop picks up the violet */
+body.aurora .askp.is-max{background:rgba(7,6,13,.55)}
+
+/* browsers without backdrop-filter: make glass more opaque so text stays readable */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  body.aurora{--surface:rgba(24,18,48,.92)}
+  body.aurora .card,body.aurora .brief,body.aurora .tabs{background:rgba(24,18,48,.92)}
+}

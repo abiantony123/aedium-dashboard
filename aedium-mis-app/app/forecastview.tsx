@@ -38,7 +38,7 @@ export default function ForecastView({ f, backtest, role, studio, run, pending }
             <div><small className="t-blue">Probability-weighted billing, FY total</small><div className="f2-big num">{inr(t.expected)}</div><small>80% range {inr(t.low)} to {inr(t.high)} · includes {inr(m.billed_ytd)} already billed</small></div>
           </div>
           <div className="f2-track"><i className="b" style={{ width: w(m.billed_ytd) }} /><i className="l" style={{ left: w(m.billed_ytd), width: w(likely) }} /></div>
-          <div className="legend"><span><i style={{ background: "var(--fg)" }} />Billed YTD {inr(m.billed_ytd)}</span><span><i style={{ background: "light-dark(var(--blue), #D6FD3A)" }} />Likely before 31 Mar {inr(likely)}</span><span><i style={{ border: "1.5px solid var(--muted)" }} />Unlikely this FY {inr(f.unlikely)}</span></div>
+          <div className="legend"><span><i style={{ background: "var(--fg)" }} />Billed YTD {inr(m.billed_ytd)}</span><span><i style={{ background: "light-dark(var(--blue), var(--hl, #D6FD3A))" }} />Likely before 31 Mar {inr(likely)}</span><span><i style={{ border: "1.5px solid var(--muted)" }} />Unlikely this FY {inr(f.unlikely)}</span></div>
           <div className="f2-why"><b className="t-pink">Why the gap.</b> {Math.round(f.stalled_share * 100)}% of design-pending value sits on lines with no billing or stage movement for over 12 months, and construction instalments depend on site progress. {f.method}</div>
         </section>
         <div className="f2-right">
@@ -60,7 +60,7 @@ export default function ForecastView({ f, backtest, role, studio, run, pending }
       </div>
 
       {view === "month" && <section className="card f2-chart">
-        <div className="dhead"><h2>Billing and collections by month</h2><div className="legend"><span><i style={{ background: "light-dark(var(--blue), #D6FD3A)" }} />Billing, most likely</span><span><i style={{ border: "1.5px dashed var(--muted)" }} />80% range</span><span><i style={{ background: "light-dark(var(--pink), #A3ABBD)" }} />Collections, most likely</span></div></div>
+        <div className="dhead"><h2>Billing and collections by month</h2><div className="legend"><span><i style={{ background: "light-dark(var(--blue), var(--hl, #D6FD3A))" }} />Billing, most likely</span><span><i style={{ border: "1.5px dashed var(--muted)" }} />80% range</span><span><i style={{ background: "light-dark(var(--pink), var(--hl3, #A3ABBD))" }} />Collections, most likely</span></div></div>
         <div className="f2-bars" style={{ height: H + 50 }}>
           {f.byMonth.map((b, k) => (
             <div key={b.month} className="f2-col">

@@ -50,7 +50,7 @@ export default function TrendCard({ trend, studio, decisions }: { trend: Trend; 
   }, [trend, studio]);
   // Light theme: each series keeps its own colour (as before). Dark theme: lime marks whatever is being charted and
   // the other cards are slate. light-dark() picks per theme, so nothing here needs to know the theme.
-  const selC = (c: string) => `light-dark(${c}, #D6FD3A)`, quiet = (c: string) => `light-dark(${c}, #A3ABBD)`;
+  const selC = (c: string) => `light-dark(${c}, var(--hl, #D6FD3A))`, quiet = (c: string) => `light-dark(${c}, var(--hl3, #A3ABBD))`;
   const ser = series.find((x) => x.key === serKey) ?? series[0];
   if (!ser) return null;
 

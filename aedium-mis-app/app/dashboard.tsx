@@ -121,6 +121,20 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
     const nav = a?.parentElement;
     if (a && nav && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: a.offsetLeft - nav.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2, behavior: "smooth" });
   }, [tab]);
+  // Aurora theme (violet glow + glass, cyan accent): dark mode only, every page.
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const pick = document.querySelector('meta[name="color-scheme"]')?.getAttribute("content");
+      const dark = pick === "dark" || (pick !== "light" && mq.matches);
+      document.body.classList.toggle("aurora", dark);
+    };
+    apply();
+    const mo = new MutationObserver(apply);
+    mo.observe(document.head, { subtree: true, childList: true, attributes: true, attributeFilter: ["content"] });
+    mq.addEventListener("change", apply);
+    return () => { mo.disconnect(); mq.removeEventListener("change", apply); document.body.classList.remove("aurora"); };
+  }, [tab]);
   const [meOpen, setMeOpen] = useState(false);
   const meRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1124,7 +1138,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
               const barColor = m >= 2.8 ? "var(--pink)" : "var(--blue-soft)";
               return (
                 <div className="trow num" key={s.studio}>
-                  <span className="st"><i className="dot" style={{ background: ["light-dark(var(--pink), #D6FD3A)", "light-dark(var(--blue-soft), #97BD1A)", "var(--muted)"][i] }} />{s.studio}</span>
+                  <span className="st"><i className="dot" style={{ background: ["light-dark(var(--pink), var(--hl, #D6FD3A))", "light-dark(var(--blue-soft), var(--hl2, #97BD1A))", "var(--muted)"][i] }} />{s.studio}</span>
                   <span>{s.lines}</span>
                   <span>{inr(s.tcv)}</span>
                   <span>{s.revenue ? `+${inr(s.revenue)}` : "₹0"}</span>
@@ -1139,7 +1153,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
               return (
                 <div className="erow" key={l.id}>
                   <span style={{ textAlign: "left", color: "var(--fg)", fontSize: 15 }}>{l.client_name ?? l.project_number}</span>
-                  <i style={{ ["--w" as string]: `${Math.min(100, (l.billed_pct ?? 0) * 100)}%`, ["--c" as string]: i ? "light-dark(var(--blue-soft), #97BD1A)" : "light-dark(var(--pink), #D6FD3A)" }} />
+                  <i style={{ ["--w" as string]: `${Math.min(100, (l.billed_pct ?? 0) * 100)}%`, ["--c" as string]: i ? "light-dark(var(--blue-soft), var(--hl2, #97BD1A))" : "light-dark(var(--pink), var(--hl, #D6FD3A))" }} />
                   <span>{studioMode === "projected" ? `~${estHrs.toLocaleString("en-IN")} hrs est.` : "Hours n/a"} · {Math.round((l.billed_pct ?? 0) * 100)}% fee</span>
                 </div>
               );
@@ -1432,7 +1446,7 @@ function Bubbles({ items }: { items: { name: string; share: number }[] }) {
   const R = 100, size = (s: number) => Math.max(56, Math.round(2 * R * Math.sqrt(s / Math.max(items[0]?.share ?? 1, 0.0001))));
   const pos = [{ left: 0, top: 27 }, { left: 173, top: -7 }, { left: 208, top: 131 }];
   // Light theme: pink and blue bubbles (as before). Dark theme: lime and olive with dark ink.
-  const look = [{ background: "light-dark(var(--pink), #D6FD3A)", color: "light-dark(#fff, #0E0E10)" }, { background: "light-dark(var(--blue), #97BD1A)", color: "light-dark(#fff, #0E0E10)", border: "3px solid var(--surface)" }, { border: "1.5px solid var(--border)", background: "repeating-linear-gradient(135deg,var(--raised) 0 5px,var(--surface) 5px 10px)" }];
+  const look = [{ background: "light-dark(var(--pink), var(--hl, #D6FD3A))", color: "light-dark(#fff, #0E0E10)" }, { background: "light-dark(var(--blue), var(--hl2, #97BD1A))", color: "light-dark(#fff, #0E0E10)", border: "3px solid var(--surface)" }, { border: "1.5px solid var(--border)", background: "repeating-linear-gradient(135deg,var(--raised) 0 5px,var(--surface) 5px 10px)" }];
   return (
     <div className="bwrap">
       {items.map((it, i) => {
@@ -1455,11 +1469,11 @@ function Forecast({ months, committed, span, setSpan }: { months: string[]; comm
       <div className="fhead"><h2>Billing forecast</h2><div className="seg sm" role="group" aria-label="Range"><button aria-pressed={span === 12} onClick={() => setSpan(12)}>12 months</button><button aria-pressed={span === 6} onClick={() => setSpan(6)}>6 months</button></div></div>
       <svg viewBox="0 0 468 120" role="img" aria-label={`Committed billing for the next ${span} months`}>
         <line x1="0" y1="10" x2="468" y2="10" stroke="var(--line)" /><line x1="0" y1="52" x2="468" y2="52" stroke="var(--line)" /><line x1="0" y1="94" x2="468" y2="94" stroke="var(--line)" />
-        <path key={span} className="draw" d={path} fill="none" style={{ stroke: "light-dark(var(--blue-soft), #D6FD3A)" }} strokeWidth="2.4" strokeLinejoin="round" pathLength={1} />
-        {pts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="4" style={{ fill: "light-dark(var(--blue-soft), #D6FD3A)" }}><title>{inr(committed[i])}</title></circle>)}
+        <path key={span} className="draw" d={path} fill="none" style={{ stroke: "light-dark(var(--blue-soft), var(--hl, #D6FD3A))" }} strokeWidth="2.4" strokeLinejoin="round" pathLength={1} />
+        {pts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="4" style={{ fill: "light-dark(var(--blue-soft), var(--hl, #D6FD3A))" }}><title>{inr(committed[i])}</title></circle>)}
       </svg>
       <div className="months">{months.map((m) => <span key={m}>{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m.slice(5)) - 1]}</span>)}</div>
-      <div className="legend"><span><i style={{ background: "light-dark(var(--blue-soft), #D6FD3A)" }} />Committed, stage dated · {inr(committed.reduce((a, b) => a + b, 0))}</span><span><i style={{ background: "light-dark(var(--pink-text), #97BD1A)" }} />Probable, AI estimate · not built</span></div>
+      <div className="legend"><span><i style={{ background: "light-dark(var(--blue-soft), var(--hl, #D6FD3A))" }} />Committed, stage dated · {inr(committed.reduce((a, b) => a + b, 0))}</span><span><i style={{ background: "light-dark(var(--pink-text), var(--hl2, #97BD1A))" }} />Probable, AI estimate · not built</span></div>
       <p>Committed is the next unbilled construction instalment on each active line, one per month. Design stages carry no dates in the tracker yet.</p>
     </section>
   );
