@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import type { Dash, ClientNode, ClientStageNode, Trend } from "@/lib/data";
 import { inr, monthLabel, shortMonth, niceDate, timeOf, greeting } from "@/lib/format";
 import { markStage, decide, signOut, getDraft, getEscalationDraft, runComplianceDecision, clientCatalogAction } from "./actions";
@@ -92,7 +93,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
     + (pos.some((p) => p.status === "pending_review") ? 1 : 0) + (compliance.some((x) => x.review_status === "pending") ? 1 : 0);   // one per approval card with an action
   const usedThisWeek = (agentStatus?.agents ?? []).filter((a) => a.uses7d > 0).length;
   const TABS = tabs;
-  const NAV = tabs.filter((t) => t !== "connect");
+  const NAV = tabs.filter((t) => t !== "connect" && t !== "ask");
   const show = (t: Tab) => TABS.includes(t);
   const router = useRouter();
   // Narrative: rule text first, then the LLM version from /api/insights (cached server-side per findings).
@@ -111,6 +112,28 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
   }, [findingsKey, d.studio, d.client, d.project, d.stage, d.period.custom, d.period.from, d.period.to]);
   const text = ins.narrative;
   const [tab, setTab] = useState<Tab>("brief");
+  // Ask is a slide-over chat opened from the top bar: open (docked right), min (pill), max (full window).
+  // It mounts on first open and stays mounted, so the conversation survives tab switches and minimising.
+  const [askView, setAskView] = useState<"closed" | "open" | "min" | "max">("closed");
+  const [askMounted, setAskMounted] = useState(false);
+  const openAsk = (v: "open" | "max" = "open") => { setAskMounted(true); setAskView(v); };
+  const tabRef = useRef<Tab | null>(null);
+  useEffect(() => { tabRef.current = tab; }, [tab]);
+  useEffect(() => {
+    if (!TABS.includes("ask")) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setAskMounted(true); setAskView((v) => (v === "open" || v === "max" ? "min" : "open")); }
+      else if (e.key === "Escape") setAskView((v) => (v === "max" ? "open" : v === "open" ? "min" : v));
+    };
+    addEventListener("keydown", onKey); return () => removeEventListener("keydown", onKey);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    // On wide screens the open panel docks: the dashboard reflows to its left instead of sitting under it.
+    document.body.classList.toggle("ask-docked", askView === "open");
+    document.body.classList.toggle("ask-max", askView === "max");
+    if (askView === "open" || askView === "max") setTimeout(() => (document.getElementById("askInput") as HTMLTextAreaElement | null)?.focus(), 60);
+  }, [askView]);
   const [nameFilter, setNameFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement>(null);
@@ -133,8 +156,13 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
   useEffect(() => {
     const list = tabsKey.split(",") as Tab[];
     const read = () => {
+      if (location.hash.slice(1).split("/")[0] === "ask") {
+        // Old #ask links open the panel full size over the current (or first) tab.
+        setAskMounted(true); setAskView("max");
+        history.replaceState(null, "", `#${tabRef.current ?? list.find((x) => x !== "ask") ?? "brief"}`);
+      }
       const [h, s] = location.hash.slice(1).split("/") as [Tab, string | undefined];
-      const t = list.includes(h) ? h : list[0];
+      const t = list.includes(h) && h !== "ask" ? h : list.find((x) => x !== "ask") ?? list[0];
       setTab(t); setSub(SUBS[t]?.some(([k]) => k === s) ? s! : SUBS[t]?.[0][0] ?? "");
       readHash.current = `${t}/${s ?? ""}`;
     };
@@ -633,7 +661,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
           {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}>{t === "rag" ? "RAG" : t[0].toUpperCase() + t.slice(1)}</a>)}
         </nav>
         <div className="tools">
-          {tab !== "ask" && show("ask") && <a className="icon" href="#ask" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></a>}
+          {show("ask") && <button type="button" className={`ask-btn${askView === "open" || askView === "max" ? " on" : ""}`} onClick={() => (askView === "open" || askView === "max" ? setAskView("min") : openAsk())} aria-expanded={askView === "open" || askView === "max"} title="Ask Aedium (Ctrl+K)"><span aria-hidden>✦</span>Ask</button>}
           <Bell notes={notifications} />
           <button type="button" className="icon" onClick={refreshData} disabled={pending} title="Refresh data" aria-label="Refresh data">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></svg>
@@ -991,9 +1019,21 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
       </main>
 
       {/* ================= ASK ================= */}
-      <main className="screen" hidden={tab !== "ask" || !show("ask")}>
-        <Ask d={d} studioPick={studioPick} starter={text.ask_starter} starterSource={ins.source} />
-      </main>
+      {show("ask") && askMounted && createPortal(
+        <aside className={`askp is-${askView}`} hidden={askView === "closed"} aria-label="Ask Aedium">
+          <button type="button" className="askp-pill" hidden={askView !== "min"} onClick={() => setAskView("open")} aria-label="Open Ask Aedium"><span aria-hidden>✦</span>Ask Aedium</button>
+          <div className="askp-panel" hidden={askView === "min"}>
+            <Ask d={d} studioPick={studioPick} starter={text.ask_starter} starterSource={ins.source} controls={
+              <span className="askp-ctl">
+                <button type="button" onClick={() => setAskView("min")} aria-label="Minimise" title="Minimise (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg></button>
+                <button type="button" onClick={() => setAskView(askView === "max" ? "open" : "max")} aria-label={askView === "max" ? "Restore to side panel" : "Maximise"} title={askView === "max" ? "Restore" : "Maximise"}>
+                  {askView === "max" ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>}
+                </button>
+                <button type="button" onClick={() => setAskView("closed")} aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+              </span>
+            } />
+          </div>
+        </aside>, document.body)}
 
       {/* ================= RAG (documents Ask searches) ================= */}
       <main className="screen hero" hidden={tab !== "rag" || !show("rag")}>

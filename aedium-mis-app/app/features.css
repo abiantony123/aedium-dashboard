@@ -1165,3 +1165,55 @@ ul.lr-legend li small{font-size:12px;color:var(--muted);text-align:right}
 .f2-coll{background:light-dark(#D6336C,#A3ABBD)}
 .f2-coll-v{color:light-dark(#C2255C,#A3ABBD)}
 [class^="f2-"] .t-blue,[class*=" f2-"] .t-blue{color:light-dark(var(--blue-soft),#D6FD3A)}
+
+/* ===== Ask slide-over (top-bar button, docked right, minimise to pill, maximise to full window) ===== */
+.ask-btn{height:49px;display:inline-flex;align-items:center;gap:8px;padding:0 16px 0 14px;border-radius:999px;border:1px solid var(--raised);background:var(--surface);color:var(--fg);font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+.ask-btn span{color:var(--acc-text,var(--pink-text));font-size:15px}
+.ask-btn:hover{background:var(--hover)}
+.ask-btn.on{background:var(--acc-fill,var(--pink));border-color:transparent;color:var(--acc-ink,#fff)}
+.ask-btn.on span{color:inherit}
+:root{--askw:clamp(460px,40vw,640px)}
+.askp{position:fixed;z-index:70;font-size:15px}
+.askp[hidden]{display:none}
+.askp.is-open,.askp.is-max{top:0;right:0;bottom:0}
+.askp.is-open{width:var(--askw)}
+.askp.is-max{left:0;background:rgb(0 0 0 / .45);padding:24px}
+.askp.is-min{right:24px;bottom:24px}
+.askp-panel{height:100%;display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--raised);box-shadow:-18px 0 48px rgb(0 0 0 / .18)}
+.askp.is-open .askp-panel{animation:askin .22s ease-out}
+.askp.is-max .askp-panel{max-width:1100px;margin:0 auto;border:1px solid var(--raised);border-radius:24px;overflow:hidden;box-shadow:var(--shadow)}
+@keyframes askin{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.askp.is-open .askp-panel{animation:none}}
+.askp .cp{margin:0;max-width:none;min-height:0;flex:1;height:100%;border:0;border-radius:0;box-shadow:none;background:transparent}
+.askp .cp-head{padding:14px 16px}
+.cp-headr{display:flex;align-items:center;gap:8px}
+.askp-ctl{display:flex;gap:2px}
+.askp-ctl button{width:34px;height:34px;border-radius:50%;border:0;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.askp-ctl button:hover{background:var(--hover);color:var(--fg)}
+.askp-ctl svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.askp.is-open .cp-start{justify-content:flex-start;padding:28px 18px 18px;gap:14px;overflow-y:auto}
+.askp.is-open .cp-start h1{font-size:23px}
+.askp .cp-sugg{display:flex;flex-direction:column;gap:0;width:100%;margin-top:auto}
+.askp .cp-sugg small{display:none}
+.askp .cp-sugg button{flex-direction:row;align-items:center;gap:10px;padding:9px 6px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:14px;line-height:1.35}
+.askp .cp-sugg button::before{content:"↗";flex:none;font-size:13px;color:var(--acc-text,var(--pink-text))}
+.askp .cp-sugg button:hover{background:var(--hover);color:var(--fg)}
+.askp .cp-start,.askp .cp{overflow-x:hidden}
+.askp.is-open .cp-sugg button:nth-child(n+5){display:none}
+.askp .cp-compose.big textarea{font-size:15.5px;min-height:180px}
+.askp .cp-tools select{height:34px;font-size:13px;padding:0 10px;border-radius:999px;max-width:180px}
+.askp.is-open .cp-thread{padding:18px 16px 8px}
+.askp.is-open .cp-msg.me .cp-text,.askp.is-open .cp-msg.ai .cp-text{font-size:14.5px}
+.askp.is-open .cp-compose{margin:6px 12px 0}
+.askp-pill{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 20px 0 16px;border-radius:999px;border:0;background:var(--acc-fill,var(--pink));color:var(--acc-ink,#fff);font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 10px 30px rgb(0 0 0 / .25)}
+.askp-pill[hidden]{display:none}
+@media (min-width:1280px){ body{transition:padding-right .22s ease-out} body.ask-docked{padding-right:var(--askw)} }
+body.ask-max{overflow:hidden}
+@media (max-width:700px){
+  .askp.is-open{width:100%}
+  .askp.is-max{padding:0}
+  .askp.is-max .askp-panel{border-radius:0}
+  .ask-btn{width:49px;padding:0;justify-content:center;font-size:0}
+  .ask-btn span{font-size:17px}
+  .askp.is-min{right:16px;bottom:16px}
+}

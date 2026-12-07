@@ -23,7 +23,7 @@ type Turn = { id: number; q: string; a: string | null; trace: string[]; sources?
 const MODE_LABEL: Record<string, string> = { legal: "Legal", finance: "Finance", project: "Project" };
 
 // `starter` / `starterSource` are still passed by the dashboard; the copilot no longer shows a starter message.
-export default function Ask({ d, studioPick }: { d: Dash & { studio: string | null }; studioPick: React.ReactNode; starter?: string; starterSource?: "llm" | "rules" }) {
+export default function Ask({ d, studioPick, controls }: { d: Dash & { studio: string | null }; studioPick: React.ReactNode; starter?: string; starterSource?: "llm" | "rules"; controls?: React.ReactNode }) {
   const [q, setQ] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [open, setOpen] = useState<number | null>(null);
@@ -83,8 +83,11 @@ export default function Ask({ d, studioPick }: { d: Dash & { studio: string | nu
   return (
     <section className={`card cp${empty ? " is-empty" : ""}`}>
       <header className="cp-head">
-        <div className="cp-id"><span className="cp-logo" aria-hidden>✦</span><div><b>Aedium Copilot</b><small>Answers from the master tracker and Zoho Books{d.zohoIsSample ? " (sample)" : ""}</small></div></div>
-        {!empty && <button className="cp-new" onClick={() => { setTurns([]); setOpen(null); }} disabled={busy}>New chat</button>}
+        <div className="cp-id"><span className="cp-logo" aria-hidden>✦</span><div><b>Ask Aedium</b><small>Answers from the master tracker and Zoho Books{d.zohoIsSample ? " (sample)" : ""}</small></div></div>
+        <div className="cp-headr">
+          {!empty && <button className="cp-new" onClick={() => { setTurns([]); setOpen(null); }} disabled={busy}>New chat</button>}
+          {controls}
+        </div>
       </header>
 
       {empty ? (
