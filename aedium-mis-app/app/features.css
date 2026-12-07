@@ -1217,3 +1217,47 @@ body.ask-max{overflow:hidden}
   .ask-btn span{font-size:17px}
   .askp.is-min{right:16px;bottom:16px}
 }
+
+/* ---------- Header: account menu + responsive top bar ---------- */
+.logo{white-space:nowrap}
+.tools{align-items:center}
+.me{position:relative}
+.me .avatar{border:0;padding:0;font:inherit;font-weight:600;font-size:15px;cursor:pointer}
+.me .avatar[aria-expanded="true"]{outline:2px solid var(--acc-text,var(--pink));outline-offset:3px}
+.me-pop{position:absolute;right:0;top:58px;z-index:40;width:260px;padding:8px;display:grid;gap:2px;box-shadow:0 20px 50px var(--shadow)}
+.me-who{display:grid;gap:2px;padding:10px 12px 12px;border-bottom:1px solid var(--raised);margin-bottom:4px}
+.me-who b{font-weight:600;font-size:14.5px}
+.me-who small{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me-pop>button,.me-pop>a,.me-pop form button{display:flex;align-items:center;width:100%;height:40px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--fg);font:inherit;font-size:14.5px;text-align:left;cursor:pointer}
+.me-pop>button:hover,.me-pop>a:hover,.me-pop form button:hover{background:var(--hover)}
+.me-pop>button:disabled{opacity:.5}
+.me-pop form{margin-top:4px;padding-top:4px;border-top:1px solid var(--raised)}
+.me-pop .me-out{color:var(--pink-text,var(--pink))}
+@media (prefers-reduced-motion:no-preference){ .me-pop{animation:sheet-in .18s cubic-bezier(.2,.7,.2,1)} }
+
+/* Desktop with the Ask panel docked: the page is narrower, so the menu takes its own row like on tablet. */
+@media (min-width:1280px){
+  body.ask-docked .top{grid-template-columns:1fr auto;height:auto;row-gap:14px;padding-top:24px}
+  body.ask-docked .tabs{grid-column:1/-1;grid-row:2;overflow-x:auto;scrollbar-width:none;justify-self:start;max-width:100%}
+  body.ask-docked .tabs::-webkit-scrollbar{display:none}
+}
+
+/* Phone: logo + Ask, bell, account on row one; the menu is a full-width swipe row underneath.
+   Refresh, theme, Connect AI and export move into the account menu. */
+@media (max-width:760px){
+  .top{grid-template-columns:auto 1fr;column-gap:10px;row-gap:12px;padding-top:max(14px,env(safe-area-inset-top,0px))}
+  .logo{font-size:19px}
+  .tools{gap:8px}
+  .tools .opt{display:none}
+  .icon,.avatar,.ask-btn{width:42px;height:42px}
+  .ask-btn{padding:0;justify-content:center;font-size:0;gap:0}
+  .ask-btn span{font-size:17px}
+  .me .avatar{font-size:14px}
+  .me-pop,.bell-pop{top:52px}
+  .tabs{width:100%;justify-self:stretch;padding:4px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+  .tabs a{flex:0 0 auto;height:38px;padding:0 15px;font-size:14.5px}
+  .tabs a:last-child{margin-right:24px}
+}
+@media (max-width:360px){
+  .logo span{display:none}
+}

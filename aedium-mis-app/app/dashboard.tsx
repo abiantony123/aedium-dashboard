@@ -116,6 +116,19 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
   // It mounts on first open and stays mounted, so the conversation survives tab switches and minimising.
   const [askView, setAskView] = useState<"closed" | "open" | "min" | "max">("closed");
   const [askMounted, setAskMounted] = useState(false);
+  useEffect(() => {
+    const a = document.querySelector<HTMLElement>('.tabs a[aria-current="page"]');
+    const nav = a?.parentElement;
+    if (a && nav && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: a.offsetLeft - nav.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2, behavior: "smooth" });
+  }, [tab]);
+  const [meOpen, setMeOpen] = useState(false);
+  const meRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!meOpen) return;
+    const off = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !meRef.current?.contains(e.target as Node)) setMeOpen(false); };
+    document.addEventListener("mousedown", off); document.addEventListener("keydown", off);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", off); };
+  }, [meOpen]);
   const openAsk = (v: "open" | "max" = "open") => { setAskMounted(true); setAskView(v); };
   const tabRef = useRef<Tab | null>(null);
   useEffect(() => { tabRef.current = tab; }, [tab]);
@@ -663,10 +676,10 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
         <div className="tools">
           {show("ask") && <button type="button" className={`ask-btn${askView === "open" || askView === "max" ? " on" : ""}`} onClick={() => (askView === "open" || askView === "max" ? setAskView("min") : openAsk())} aria-expanded={askView === "open" || askView === "max"} title="Ask Aedium (Ctrl+K)"><span aria-hidden>✦</span>Ask</button>}
           <Bell notes={notifications} />
-          <button type="button" className="icon" onClick={refreshData} disabled={pending} title="Refresh data" aria-label="Refresh data">
+          <button type="button" className="icon opt" onClick={refreshData} disabled={pending} title="Refresh data" aria-label="Refresh data">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></svg>
           </button>
-          <button type="button" className="icon theme-btn" onClick={toggleTheme} title="Switch light / dark theme">
+          <button type="button" className="icon opt theme-btn" onClick={toggleTheme} title="Switch light / dark theme">
             <span className="only-dark">
               <span className="sr">Switch to light theme</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -680,9 +693,19 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
               </svg>
             </span>
           </button>
-          {show("connect") && <a className="icon" href="#connect" aria-label="Connect AI" title="Connect AI" aria-current={tab === "connect" ? "page" : undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v4" /></svg></a>}
-          {show("brief") && <a className="icon xls" href={exportHref} aria-label="Export tracker to Excel" title="Export tracker (.xlsx)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" /></svg></a>}
-          <form action={signOut}><button className="avatar signout" title={`${ROLE_LABEL[role]}${roleStudio ? ` · ${roleStudio}` : ""} · ${email} · Sign out`} aria-label="Sign out">{initials}</button></form>
+          {show("connect") && <a className="icon opt" href="#connect" aria-label="Connect AI" title="Connect AI" aria-current={tab === "connect" ? "page" : undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v4" /></svg></a>}
+          {show("brief") && <a className="icon opt xls" href={exportHref} aria-label="Export tracker to Excel" title="Export tracker (.xlsx)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" /></svg></a>}
+          <div className="me" ref={meRef}>
+            <button type="button" className="avatar" aria-haspopup="menu" aria-expanded={meOpen} onClick={() => setMeOpen(!meOpen)} title={`${ROLE_LABEL[role]}${roleStudio ? ` · ${roleStudio}` : ""} · ${email}`}>{initials}</button>
+            {meOpen && <div className="me-pop card" role="menu">
+              <div className="me-who"><b>{ROLE_LABEL[role]}{roleStudio ? ` · ${roleStudio}` : ""}</b><small>{email}</small></div>
+              <button type="button" role="menuitem" onClick={() => { setMeOpen(false); refreshData(); }} disabled={pending}>Refresh data</button>
+              <button type="button" role="menuitem" onClick={() => { setMeOpen(false); toggleTheme(); }}>Switch light / dark</button>
+              {show("connect") && <a role="menuitem" href="#connect" onClick={() => setMeOpen(false)}>Connect AI</a>}
+              {show("brief") && <a role="menuitem" href={exportHref} onClick={() => setMeOpen(false)}>Export tracker (.xlsx)</a>}
+              <form action={signOut}><button role="menuitem" className="me-out">Sign out</button></form>
+            </div>}
+          </div>
         </div>
       </header>
 
