@@ -192,7 +192,7 @@ export async function searchEmailEvidence(
         subject: p.subject || `Re: ${pn}`,
         date: niceDate(String(d.created_at)),
         excerpt: p.body || "",
-        source: "Outlook / Graph mirror",
+        source: "Logged in MIS",
       });
     } catch { /* ignore */ }
   }
@@ -209,13 +209,13 @@ export async function searchEmailEvidence(
       client_name: l.client_name,
       project_name: l.project_name,
       studio: l.studio,
-      tag: "Cited by Stage-to-Cash",
+      tag: "Example · not a real email",
       from: `pm@${dom}`,
       to: `${(l.studio ?? "studio").toLowerCase().replace(/[^a-z]+/g, "")}@aedium.in`,
       subject: `Re: ${l.project_stage ?? "Deliverable"} sign-off — ${l.project_number} (${l.studio ?? ""})`,
       date: "Recent milestone",
       excerpt: `Approved ${l.project_stage ?? "stage deliverable"} for ${l.project_name ?? l.project_number}. Remaining value ${inr(l.yet_to_bill_amount)} of ${inr(l.split_value)} contract.`,
-      source: "Outlook / Graph mirror",
+      source: "Generated example (no mailbox connected)",
     });
     if (inv) {
       out.push({
@@ -224,13 +224,13 @@ export async function searchEmailEvidence(
         client_name: l.client_name,
         project_name: l.project_name,
         studio: l.studio,
-        tag: "Collections watch",
+        tag: "Example · not a real email",
         from: "accounts@aedium.in",
         to: `accounts@${dom}`,
         subject: `Payment status: ${inv.invoice_number} (${inr(inv.balance)}, ${inv.days_overdue} days overdue)`,
         date: `Due ${niceDate(inv.due_date)}`,
         excerpt: `Reminder regarding ${inv.invoice_number} for ${inr(inv.balance)} (${inv.days_overdue} days past 30-day terms).`,
-        source: "Outlook / Graph mirror",
+        source: "Generated example (no mailbox connected)",
       });
     }
     if (out.length >= (opts.limit ?? 20) * 2) break;

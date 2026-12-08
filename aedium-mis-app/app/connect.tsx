@@ -4,6 +4,8 @@ import { newApiKey, revokeApiKey, testMcpCall } from "./actions";
 import { niceDate, timeOf } from "@/lib/format";
 import type { AuditRun, KeyInfo } from "@/lib/agents/keys";
 import { AGENTS } from "@/lib/agents/agents";
+import { AGENT_DEFS, type AgentStatus, type CatalogTool } from "@/lib/agents/agent-defs";
+import { ROLE_LABEL, type Role } from "@/lib/rbac";
 
 export type Run = AuditRun;
 type Client = "connector" | "codex" | "claude-code" | "claude-desktop" | "gemini" | "editors";
@@ -16,18 +18,6 @@ const CLIENTS: { id: Client; label: string }[] = [
   { id: "editors", label: "Cursor · VS Code · Windsurf" },
 ];
 
-const AGENT_TOOLS: Record<string, string[]> = {
-  analyst: ["get_summary", "get_insights", "order_book", "find_projects", "billing_by_month", "tracker_sheet", "search", "fetch", "audit_log"],
-  po_intake: ["get_po_schema", "stage_po", "list_pos", "get_po", "review_po", "tracker_rows_for_excel"],
-  finance: ["finance_queue", "raise_invoice", "record_payment", "open_invoices", "payments"],
-  planner: ["fy_plan", "set_fy_target", "set_construction_schedule", "monthly_projection", "add_projection", "autofill_projection"],
-  collections: ["agent_queue", "draft_email", "decide_agent_item", "open_invoices"],
-  invoice_trigger: ["agent_queue", "project_stages", "mark_stage", "draft_email", "decide_agent_item"],
-  contract_watch: ["agent_queue", "contracts_ending", "escalations", "decide_escalation", "draft_email", "decide_agent_item"],
-  email_evidence: ["email_evidence_search", "log_project_email"],
-  code_compliance: ["code_compliance_check", "decide_code_compliance"],
-};
-
 const TEST_PRESETS: { id: string; label: string; tool: string; args: Record<string, unknown> }[] = [
   { id: "summary", label: "Aedium analyst · get_summary", tool: "get_summary", args: {} },
   { id: "email", label: "Email evidence agent · email_evidence_search", tool: "email_evidence_search", args: { limit: 5 } },
@@ -39,7 +29,7 @@ const TEST_PRESETS: { id: string; label: string; tool: string; args: Record<stri
   { id: "finance", label: "Finance agent · finance_queue", tool: "finance_queue", args: {} },
 ];
 
-export default function Connect({ origin, keys, runs, setupError, toast }: { origin: string; keys: KeyInfo[]; runs: Run[]; setupError: string | null; toast: (m: string) => void }) {
+export default function Connect({ origin, keys, runs, setupError, toast, catalog, status, role }: { origin: string; keys: KeyInfo[]; runs: Run[]; setupError: string | null; toast: (m: string) => void; catalog: CatalogTool[]; status: AgentStatus | null; role: Role }) {
   const [name, setName] = useState("");
   const [scope, setScope] = useState<"read" | "act">("act");
   const [fresh, setFresh] = useState<string | null>(null);
@@ -53,6 +43,7 @@ export default function Connect({ origin, keys, runs, setupError, toast }: { ori
   const key = fresh ?? "<your key>";
   const snippet = snippets(client, url, key);
   const activeKeys = keys.filter((k) => !k.revoked_at);
+  const cat = catalogCards(catalog, status);
 
   const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => toast("Copied"), () => toast("Select the text and copy it"));
 
@@ -162,17 +153,27 @@ export default function Connect({ origin, keys, runs, setupError, toast }: { ori
         <div className="dhead">
           <div>
             <h2>4. Available Agents &amp; Tools Catalog</h2>
-            <span className="note">All 9 agents are active via MCP prompts (<code>get_agent</code>) and tools on <code>{url}</code>.</span>
+            <span className="note">
+              What keys made by {ROLE_LABEL[role]} can use on <code>{url}</code>, read from the live server. Each agent is an MCP prompt (load it with <code>get_agent</code>).
+              A read-only key gets only the {catalog.filter((t) => t.scope === "read" && t.allowed).length} read tools; tools marked <span className="k-w">writes</span> need a full-access key.
+            </span>
           </div>
-          <span className="tag t-green">9 active agents · 39 tools</span>
+          <span className={`tag ${cat.ready === AGENTS.length ? "t-green" : "t-amber"}`}>{cat.ready} of {AGENTS.length} agents fully available · {cat.allowed} of {catalog.length} tools</span>
         </div>
         <div className="k-cat-grid">
-          {AGENTS.map((a) => (
-            <article className="acard" key={a.name}>
-              <div className="dmeta"><span className="tag t-green">Active</span><code>{a.name}</code></div>
-              <h3>{a.title}</h3>
-              <p>{a.description}</p>
-              <div className="k-tools">{(AGENT_TOOLS[a.name] ?? []).map((t) => <code key={t}>{t}</code>)}</div>
+          {cat.cards.map((c) => (
+            <article className="acard" key={c.name}>
+              <div className="dmeta"><span className={`tag ${c.state.cls}`}>{c.state.label}</span><code>{c.name}</code></div>
+              <h3>{c.title}</h3>
+              <p>{c.description}</p>
+              {c.use && <p className="k-use">{c.use}</p>}
+              <div className="k-tools">
+                {c.tools.map((t) => (
+                  <code key={t.name} className={t.allowed ? undefined : "off"} title={`${t.title}${t.scope === "act" ? " · changes data" : ""}${t.allowed ? "" : ` · ${ROLE_LABEL[role]} cannot call this`}`}>
+                    {t.name}{t.scope === "act" && <span className="k-w">writes</span>}
+                  </code>
+                ))}
+              </div>
             </article>
           ))}
         </div>
@@ -251,4 +252,22 @@ function snippets(c: Client, url: string, key: string) {
       code: JSON.stringify({ mcpServers: { aedium: { url, headers: { Authorization: auth } } } }, null, 2),
     };
   }
+}
+
+// Catalog cards from the live tool list and the shared agent definitions: availability for this role, real usage.
+function catalogCards(catalog: CatalogTool[], status: AgentStatus | null) {
+  const byName = new Map(catalog.map((t) => [t.name, t]));
+  const cards = AGENTS.map((a) => {
+    const def = AGENT_DEFS.find((d) => d.id === a.name);
+    const tools = (def?.tools ?? []).map((n) => byName.get(n)).filter((t): t is CatalogTool => !!t);
+    const ok = tools.filter((t) => t.allowed).length;
+    const state = ok === tools.length ? { label: "Available", cls: "t-green" }
+      : ok === 0 ? { label: "Not for your role", cls: "t-grey" }
+      : { label: `Partly available · ${tools.length - ok} tool${tools.length - ok > 1 ? "s" : ""} blocked`, cls: "t-amber" };
+    const act = status?.agents.find((x) => x.id === a.name);
+    const use = !status ? null : !act?.lastAt ? "Not used yet"
+      : `Used ${act.uses30d} time${act.uses30d === 1 ? "" : "s"} in 30 days · last ${niceDate(act.lastAt)}${act.lastBy ? ` by ${act.lastBy}` : ""}`;
+    return { name: a.name, title: a.title, description: a.description, tools, state, use, full: ok === tools.length };
+  });
+  return { cards, ready: cards.filter((c) => c.full).length, allowed: catalog.filter((t) => t.allowed).length };
 }

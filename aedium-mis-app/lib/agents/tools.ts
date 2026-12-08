@@ -343,7 +343,7 @@ export const TOOLS = [
   // ---------- email evidence, code compliance, tracker & full plan controls ----------
   tool({
     name: "email_evidence_search", title: "Search project email evidence", scope: "read",
-    description: "Search client approval emails, PO threads and billing correspondence indexed by project number, studio or keyword.",
+    description: "Search client emails logged into the MIS (log_project_email) by project number, studio or keyword. No mailbox is connected: results with source 'Generated example' are illustrations built from tracker and invoice data, not real emails.",
     input: { query: z.string().optional(), project_number: z.string().optional(), studio, limit: z.number().int().min(1).max(30).optional() },
     run: async ({ sb, actor }, { query, project_number, studio, limit }) => searchEmailEvidence(sb, { query, project_number, studio: scoped(actor, studio), limit }),
   }),
@@ -369,8 +369,8 @@ export const TOOLS = [
     run: async ({ sb, actor }, input) => logProjectEmail(sb, actor, input),
   }),
   tool({
-    name: "code_compliance_check", title: "Run NBC 2016 & bye-law compliance check", scope: "read",
-    description: "Evaluate active project lines against NBC Part 4 Fire & Life Safety, FAR/FSI, Parking norms and studio service clearances.",
+    name: "code_compliance_check", title: "Run the code checklist", scope: "read",
+    description: "Rule checklist on active project lines from tracker fields: fire & life safety (NBC Part 4) by project type, implied FAR, parking ratio, service clearances. A first screen, not a full code review.",
     input: { project_number: z.string().optional(), studio, limit: z.number().int().min(1).max(30).optional() },
     run: async ({ sb, actor }, { project_number, studio, limit }) => checkCodeCompliance(sb, { project_number, studio: scoped(actor, studio), limit }),
   }),

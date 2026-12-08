@@ -3,10 +3,8 @@
 // (agent_decisions), the PO inbox and the Ask log; accuracy from approved POs and open invoices.
 import type { Db } from "../supabase/server";
 import { all, LINE_COLS, OPEN_COLS, type Line, type OpenInvoice } from "../data";
-import { AGENT_DEFS, type AgentActivity, type Accuracy, type AgentStatus } from "./agent-defs";
+import { AGENT_DEFS, ownerOf, type AgentActivity, type Accuracy, type AgentStatus } from "./agent-defs";
 export type { AgentStatus } from "./agent-defs";
-
-const PER_AGENT_TOOLS = new Set(["draft_email", "decide_agent_item"]);
 
 const who = (client: string | null, key: string | null) => (client === "Dashboard UI" ? (key ?? "").split(" (")[0] || "Dashboard" : client || key || "MCP client");
 
@@ -27,12 +25,8 @@ export async function agentStatus(sb: Db): Promise<AgentStatus> {
   type Use = { at: string; by: string | null };
   const uses = new Map<string, Use[]>(AGENT_DEFS.map((d) => [d.id, []]));
   for (const r of runs.data ?? []) {
-    const inp = (r.input && typeof r.input === "object" ? r.input : {}) as Record<string, unknown>;
-    for (const d of AGENT_DEFS) {
-      if (!d.tools.includes(r.tool)) continue;
-      if (PER_AGENT_TOOLS.has(r.tool) && inp.agent !== d.id) continue;
-      uses.get(d.id)!.push({ at: r.created_at, by: who(r.client, r.key_name) });
-    }
+    const id = ownerOf(r.tool, r.input);
+    if (id) uses.get(id)?.push({ at: r.created_at, by: who(r.client, r.key_name) });
   }
   for (const x of decisions.data ?? []) {
     const d = AGENT_DEFS.find((a) => a.decisions === x.agent);

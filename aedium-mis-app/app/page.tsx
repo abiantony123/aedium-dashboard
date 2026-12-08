@@ -15,6 +15,7 @@ import { inbox } from "@/lib/inbox";
 import { forecast, snapshot, backtest } from "@/lib/forecast";
 import { leakage, refreshLeakage } from "@/lib/leakage";
 import { agentStatus } from "@/lib/agents/status";
+import { TOOLS, toolsFor } from "@/lib/agents/tools";
 import { parseRange } from "@/lib/period";
 import { briefHandled, istToday, type Handled } from "@/lib/brief-handled";
 import Dashboard from "./dashboard";
@@ -83,8 +84,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     if (!see("brief")) {
       data.kpi = { contract: 0, billedTotal: 0, yetToBill: 0, designYtb: 0, billedMonth: 0, billedPrevMonth: 0, collectedMonth: 0, outstanding: 0, late: 0, openCount: 0, activeLines: data.kpi.activeLines };
     }
+    // The MCP tools as the server serves them, flagged by what this role's keys may call.
+    const mine = new Set(toolsFor("act", user.role).map((t) => t.name));
+    const catalog = TOOLS.map((t) => ({ name: t.name, title: t.title, scope: t.scope, allowed: mine.has(t.name) }));
     return (
-      <Dashboard data={data} email={user.email} role={user.role} roleStudio={user.studio} tabs={tabsFor(user.role)} origin={origin}
+      <Dashboard catalog={catalog} data={data} email={user.email} role={user.role} roleStudio={user.studio} tabs={tabsFor(user.role)} origin={origin}
         keys={keys} runs={runs} setupError={setupError} findings={fs} ruleText={ruleText}
         plan={plan} escalations={esc} projection={proj} month={month} financeQueue={queue} pos={pos} notifications={notes}
         compliance={compliance} emailEvidence={emailEvidence}

@@ -7,6 +7,7 @@ import { dataClient } from "@/lib/supabase/server";
 import { toolsFor, jsonSchema, runTool } from "@/lib/agents/tools";
 import { AGENTS, RULES } from "@/lib/agents/agents";
 import { departmentsFor, searchDocuments, hitLabel, type Dept, type Hit } from "@/lib/kb";
+import { proposeToolDef, validateSteps, type Step } from "@/lib/agents/changes";
 
 export const maxDuration = 120;
 const MODEL = process.env.ASK_MODEL || "claude-opus-5-5";
@@ -16,7 +17,10 @@ const MODE_NOTE: Record<Dept, string> = {
   finance: "The person is in Finance mode: focus on payment terms, stage percentages, GST, retention and TDS; amounts excluding GST unless the document says otherwise.",
   project: "The person is in Project mode: focus on scope, stages, deliverables and what amendments changed.",
 };
-const SYSTEM = `${AGENTS.find((a) => a.name === "analyst")!.instructions}\n\n${RULES}\n\n${DOCS}\nNo headings, no markdown tables, no bullet lists.`;
+// Aedium Agent: answers with the read tools; for changes it calls propose_changes and the person approves in the panel.
+const CHANGES = `Changes: you cannot change data yourself. When the person asks you to change something (mark a stage, approve or dismiss a queue item, record a decision, log an email, update the plan or targets), look up the exact records first, then call propose_changes once with every step in order. Then say in one or two sentences what you found and what the proposal will do. Never say a change was made: it applies only when the person clicks Approve. If propose_changes is not in your tools, say their role cannot make that change here.
+Reply in the language the person writes in.`;
+const SYSTEM = `${AGENTS.find((a) => a.name === "analyst")!.instructions}\n\n${RULES}\n\n${DOCS}\n\n${CHANGES}\nNo headings, no markdown tables, no bullet lists.`;
 
 type Source = { n: number; document_id: number; label: string; cited: string; file: boolean };
 
@@ -44,6 +48,9 @@ export async function POST(req: Request) {
   // Read tools only, filtered by the person's role; a project director stays in their studio.
   const READ_TOOLS = toolsFor("read", user.role).filter((t) => t.name !== "search_documents" || depts.length > 0);
   const TOOLS: Anthropic.Beta.BetaTool[] = READ_TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: jsonSchema(t) }));
+  const propose = proposeToolDef(user.role);
+  if (propose) TOOLS.push(propose as Anthropic.Beta.BetaTool);
+  let proposal: { summary: string; steps: Step[] } | null = null;
   const ctx = { sb, actor: { id: user.id, email: user.email, via: "ask", role: user.role, studio: user.studio } };
   // Earlier turns of this chat (text only, last 4) so follow-ups like "and last month?" make sense.
   const history: Anthropic.Beta.BetaMessageParam[] = (Array.isArray(body.history) ? body.history : []).slice(-4)
@@ -78,11 +85,20 @@ export async function POST(req: Request) {
       if (res.stop_reason !== "tool_use" || !calls.length) {
         const { answer, sources } = withCitations(res.content, hits);
         await sb.from("kb_ask_log").insert({ user_email: user.email, role: user.role, departments: depts, question, chunk_ids: sources.length ? [...new Set(sources.map((s) => hits.get(sourceKey(s))?.chunk_id).filter((x): x is number => !!x))] : null }).then(() => null, () => null);
-        return NextResponse.json({ answer: answer || "No answer came back. Try rephrasing.", trace, sources });
+        return NextResponse.json({ answer: answer || (proposal ? "" : "No answer came back. Try rephrasing."), trace, sources, proposal });
       }
       const results = await Promise.all(calls.map(async (c): Promise<Anthropic.Beta.BetaToolResultBlockParam> => {
         trace.push(`${c.name} ${JSON.stringify(c.input ?? {})}`);
-        if (!READ_TOOLS.some((t) => t.name === c.name)) return { type: "tool_result", tool_use_id: c.id, is_error: true, content: "Not available in the Ask tab." };
+        if (c.name === "propose_changes" && propose) {
+          try {
+            const i = (c.input ?? {}) as { summary?: unknown; steps?: unknown };
+            proposal = { summary: String(i.summary ?? "").slice(0, 400), steps: validateSteps(i.steps, user.role) };
+            return { type: "tool_result", tool_use_id: c.id, content: "Shown to the person as a proposal. Nothing is applied until they click Approve; do not say it is done." };
+          } catch (e) {
+            return { type: "tool_result", tool_use_id: c.id, is_error: true, content: `Proposal rejected: ${e instanceof Error ? e.message : String(e)}` };
+          }
+        }
+        if (!READ_TOOLS.some((t) => t.name === c.name)) return { type: "tool_result", tool_use_id: c.id, is_error: true, content: "Not available here. To change data, use propose_changes." };
         try {
           if (c.name === "search_documents") return { type: "tool_result", tool_use_id: c.id, content: await searchBlocks(c.input) };
           return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify(await runTool(c.name, ctx, c.input)).slice(0, 60000) };

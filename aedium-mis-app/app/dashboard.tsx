@@ -6,7 +6,7 @@ import type { Dash, ClientNode, ClientStageNode, Trend } from "@/lib/data";
 import { inr, monthLabel, shortMonth, niceDate, timeOf, greeting } from "@/lib/format";
 import { markStage, decide, signOut, getDraft, getEscalationDraft, runComplianceDecision, clientCatalogAction } from "./actions";
 import type { ComplianceItem, EmailCitation } from "@/lib/compliance";
-import Ask from "./ask";
+import Agent from "./agent";
 import Connect, { type Run } from "./connect";
 import type { KeyInfo } from "@/lib/agents/keys";
 import type { AgentName } from "@/lib/agents/actions";
@@ -29,7 +29,7 @@ import TrendCard from "./trendcard";
 import DateRange from "./daterange";
 import type { Range } from "@/lib/period";
 import type { inbox as inboxFn } from "@/lib/inbox";
-import { AGENT_DEFS, type AgentStatus, type AgentKind } from "@/lib/agents/agent-defs";
+import { AGENT_DEFS, type AgentStatus, type AgentKind, type CatalogTool } from "@/lib/agents/agent-defs";
 import type { Forecast as ForecastT } from "@/lib/forecast";
 import type { Leakage } from "@/lib/leakage";
 import Bell from "./bell";
@@ -98,7 +98,7 @@ type Props = {
   notifications: { id: number; title: string; body: string | null; tab: string | null; created_at: string; read_at: string | null }[];
   compliance: ComplianceItem[]; emailEvidence: EmailCitation[];
   inbox: Awaited<ReturnType<typeof inboxFn>> | null; forecast: Omit<ForecastT, "items"> | null; backtest: { month: string; forecast: number; actual: number | null }[]; leakage: Leakage | null;
-  agentStatus: AgentStatus | null; handled: Handled;
+  agentStatus: AgentStatus | null; handled: Handled; catalog: CatalogTool[];
 };
 // Sub-pages per tab (hash #tab/sub); the first is the default.
 const SUBS: Partial<Record<Tab, [string, string][]>> = {
@@ -108,7 +108,7 @@ const SUBS: Partial<Record<Tab, [string, string][]>> = {
 };
 type Ins = { narrative: NarrativeT; source: "llm" | "rules"; generated_at: string | null; loading: boolean };
 
-export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, origin, keys, runs, setupError, findings, ruleText, plan, escalations: esc, projection: proj, month: projMonth, financeQueue: fq, pos, notifications, compliance, emailEvidence, inbox: box, forecast: fc, backtest: bt, leakage: leak, agentStatus, handled }: Props) {
+export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio, tabs, origin, keys, runs, setupError, findings, ruleText, plan, escalations: esc, projection: proj, month: projMonth, financeQueue: fq, pos, notifications, compliance, emailEvidence, inbox: box, forecast: fc, backtest: bt, leakage: leak, agentStatus, handled }: Props) {
   // The client catalog loads after the page paints (once, and again only when the data stamp changes).
   const [clients, setClients] = useState<ClientNode[]>([]);
   useEffect(() => {
@@ -141,7 +141,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
   }, [findingsKey, d.studio, d.client, d.project, d.stage, d.period.custom, d.period.from, d.period.to]);
   const text = ins.narrative;
   const [tab, setTab] = useState<Tab>("brief");
-  // Ask is a spotlight: a centred panel near the top of the screen, opened from the Ask tab or Ctrl+K.
+  // Aedium Agent: a panel docked on the right, opened from the menu bar or Ctrl+K. The page stays usable beside it.
   // It mounts on first open and stays mounted, so the conversation survives closing it and switching tabs.
   const [askOpen, setAskOpen] = useState(false);
   const [askMounted, setAskMounted] = useState(false);
@@ -187,10 +187,10 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
     addEventListener("keydown", onKey); return () => removeEventListener("keydown", onKey);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Lock the page behind the spotlight, focus the question box on open and give focus back on close.
+  // Focus the message box on open and give focus back on close.
   const askReturn = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    document.body.classList.toggle("spot-open", askOpen);
+    document.body.classList.toggle("agent-open", askOpen);
     if (askOpen) {
       askReturn.current = document.activeElement as HTMLElement | null;
       setTimeout(() => (document.getElementById("askInput") as HTMLTextAreaElement | null)?.focus(), 40);
@@ -733,7 +733,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
         <div className="logo">Aedium <span>· MIS</span></div>
         <nav className="tabs" aria-label="Sections">
           {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}>{t === "rag" ? "RAG" : t[0].toUpperCase() + t.slice(1)}</a>)}
-          {show("ask") && <button type="button" className={`tab-ask${askOpen ? " on" : ""}`} onClick={() => (askOpen ? setAskOpen(false) : openAsk())} aria-haspopup="dialog" aria-expanded={askOpen} title="Ask Aedium (Ctrl+K)">
+          {show("ask") && <button type="button" className={`tab-ask${askOpen ? " on" : ""}`} onClick={() => (askOpen ? setAskOpen(false) : openAsk())} aria-haspopup="dialog" aria-expanded={askOpen} title="Ask Aedium Agent (Ctrl+K)">
             <span className="tab-ask-ico" aria-hidden>✦</span>Ask</button>}
         </nav>
         <div className="tools">
@@ -1084,14 +1084,8 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
 
       {/* ================= ASK ================= */}
       {show("ask") && askMounted && createPortal(
-        <div className="spot" hidden={!askOpen} onMouseDown={(e) => { if (e.target === e.currentTarget) setAskOpen(false); }}>
-          <div className="spot-panel" role="dialog" aria-modal="true" aria-label="Ask Aedium">
-            <Ask d={d} studioPick={studioPick} starter={text.ask_starter} starterSource={ins.source} question={askQ} controls={
-              <span className="askp-ctl">
-                <button type="button" onClick={() => setAskOpen(false)} aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
-              </span>
-            } />
-          </div>
+        <div className="ag-dock" hidden={!askOpen} role="dialog" aria-modal="false" aria-label="Aedium Agent">
+          <Agent d={d} question={askQ} onClose={() => setAskOpen(false)} onApplied={() => start(() => router.refresh())} />
         </div>, document.body)}
 
       {/* ================= RAG (documents Ask searches) ================= */}
@@ -1101,7 +1095,7 @@ export default function Dashboard({ data: dRaw, email, role, roleStudio, tabs, o
 
       {/* ================= CONNECT AI ================= */}
       <main className="screen hero" hidden={tab !== "connect" || !show("connect")}>
-        <Connect origin={origin} keys={keys} runs={runs} setupError={setupError} toast={setToast} />
+        <Connect origin={origin} keys={keys} runs={runs} setupError={setupError} toast={setToast} catalog={catalog} status={agentStatus} role={role} />
       </main>
 
       {/* ================= STUDIOS ================= */}

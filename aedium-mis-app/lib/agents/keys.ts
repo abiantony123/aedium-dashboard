@@ -2,6 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Db } from "../supabase/server";
 import type { Scope } from "./tools";
+import { AGENT_DEFS, ownerOf } from "./agent-defs";
 
 export function serviceDb(): Db {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -15,25 +16,9 @@ export async function sha256(s: string) {
 }
 
 export function agentForTool(tool: string, input?: unknown): string {
-  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  if (tool === "agent_queue" || tool === "decide_agent_item" || tool === "draft_email") {
-    return {
-      collections: "Collections agent",
-      invoice_trigger: "Invoice trigger agent",
-      contract_watch: "Contract watch agent",
-      code_compliance: "Code compliance agent",
-      email_evidence: "Email evidence agent",
-    }[String(o.agent ?? "")] ?? "Collections agent";
-  }
-  if (["stage_po", "review_po", "get_po_schema", "po_emails_seen", "log_po_email", "add_review_note", "list_pos", "get_po", "tracker_rows_for_excel", "sample_po"].includes(tool)) return "PO intake agent";
-  if (["mark_stage", "project_stages"].includes(tool)) return "Invoice trigger agent";
-  if (["raise_invoice", "record_payment", "finance_queue", "open_invoices", "payments"].includes(tool)) return "Finance agent";
-  if (["fy_plan", "set_fy_target", "set_construction_schedule", "monthly_projection", "add_projection", "delete_projection", "autofill_projection"].includes(tool)) return "Planning agent";
-  if (["escalations", "decide_escalation", "escalation_draft", "contracts_ending"].includes(tool)) return "Contract watch agent";
-  if (["email_evidence_search", "log_project_email"].includes(tool)) return "Email evidence agent";
-  if (["code_compliance_check", "decide_code_compliance"].includes(tool)) return "Code compliance agent";
   if (["api_key_create", "api_key_revoke"].includes(tool)) return "Connect AI";
-  return "Aedium analyst";
+  const id = ownerOf(tool, input);
+  return AGENT_DEFS.find((d) => d.id === id)?.title ?? "Aedium analyst";
 }
 
 export function summarizeChange(tool: string, input: unknown): { target: string; detail: string } {
