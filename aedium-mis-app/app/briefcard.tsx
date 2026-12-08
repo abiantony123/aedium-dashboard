@@ -7,12 +7,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { inr, niceDate, greeting, timeOf, MONTHS } from "@/lib/format";
-import type { Dash, ClientNode } from "@/lib/data";
+import type { Dash, ClientNode, Trend } from "@/lib/data";
 import type { BriefSection } from "@/lib/brief-scope";
 import type { Handled, HandledState } from "@/lib/brief-handled";
 import { saveBriefHandled } from "./actions";
+import { BilledChart, AgeingChart, OwesBars, StudioBars } from "./briefcharts";
 
-type D = Dash & { clients: ClientNode[]; studio: string | null; project: string | null; client?: string | null };
+type D = Dash & { clients: ClientNode[]; studio: string | null; project: string | null; client?: string | null; trend?: Trend };
 type Ev = { title: string; sub?: string; rows: { k: string; d?: string; v: string }[]; more?: number; href: string; link: string };
 type Level = "High" | "Medium" | "Low";
 type Pri = "urgent" | "watch" | "fyi";
@@ -104,10 +105,11 @@ type Finding = {
   secondary?: { label: string; href: string };
 };
 
-export default function BriefScreen({ d, loading, sections, email, itemCount, rangePicker, onDraft, initialHandled, approvedRefs, fyi, zohoHref, children }: {
+export default function BriefScreen({ d, loading, sections, email, rangePicker, onDraft, initialHandled, approvedRefs, fyi, cashHref, onAsk, children }: {
   d: D; loading: boolean; sections: BriefSection[]; email: string; itemCount: number;
   rangePicker: ReactNode; onDraft: (agent: DraftAgent, ref: string) => void; children?: ReactNode;
   initialHandled: Handled; approvedRefs: string[]; fyi: FyiItem[]; zohoHref?: string;
+  cashHref?: string; onAsk?: (q?: string) => void;
 }) {
   const k = d.kpi;
   const custom = d.period.custom;
@@ -205,7 +207,6 @@ export default function BriefScreen({ d, loading, sections, email, itemCount, ra
   const waiting = fs.filter((f) => handled[f.id] === "drafted").length;
   const [fyiOpen, setFyiOpen] = useState(false);
   const fyiRef = useRef<HTMLDivElement>(null);
-  const showFyi = () => { setFyiOpen(true); setTimeout(() => fyiRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 40); };
 
   // ---- Header ----
   const name = firstName(email);
@@ -224,109 +225,169 @@ export default function BriefScreen({ d, loading, sections, email, itemCount, ra
     : lapsed.length ? <>Start with <em>contracts:</em> {plural(lapsed.length, "contract")} ended with {inr(lapsedYtb)} still to bill.</>
     : <>Start with <em>contracts:</em> {plural(ending.length, "contract")} end within 60 days with fee still to bill.</>;
 
-  // ---- KPI strip: Overdue, Ready to invoice, Collected, Billed ----
-  const per = custom ? d.period.label : stale ? "Latest data" : `${mon(d.reportMonth).slice(0, 3)}${closed ? ", latest closed month" : ", month to date"}`;
+  // ---- Figures for the cards ----
+  const per = custom ? d.period.label : stale ? "Latest data" : `${mon(d.reportMonth)}${closed ? ", latest closed month" : ", month to date"}`;
   const allLate = k.openCount > 0 && lateCount >= k.openCount;
   const lastReceipt = d.since.last.receipt;
+  const showCash = sections.includes("cash"), showBill = sections.includes("billing");
+  const periodTitle = custom ? d.period.label : `${mon(d.reportMonth)} ${d.reportMonth.slice(0, 4)}`;
+  const areaDot: Record<string, string> = { Cash: "var(--bx-red)", Contracts: "var(--bx-amber)", Billing: "var(--bx-bar)" };
+  const priLabel = (p: Pri) => (p === "urgent" ? "Urgent" : p === "watch" ? "Watch" : "FYI");
+  const snoozed = fs.filter((f) => handled[f.id] === "snoozed" || handled[f.id] === "dismissed").length;
 
   return (
-    <div className={`ab-screen swap${loading ? " loading" : ""}`}>
-      <div className="ab-headrow">
-        <div className="ab-header">
-          <div className="ab-label">{longDate(d.today)}{scope ? ` · ${scope}` : ""}</div>
-          <h1 className="ab-greet">{greeting()}{name ? `, ${name}` : ""}. <span>{open ? `${count(open, "thing", true)} need${open === 1 ? "s" : ""} you today.` : "Nothing needs you today."}</span></h1>
-          <div className="ab-prov">
-            {synced && trackerAge === 0 && <span>Prepared {timeOf(synced)}</span>}
-            <span className="ab-fresh"><i className={`ab-dot${sample || (syncAge ?? 0) > 1 ? " stale" : ""}`} />{sample ? "Zoho Books: sample data" : `Zoho Books synced ${syncAge == null ? "—" : ago(syncAge)}`}</span>
-            <span className="ab-fresh"><i className={`ab-dot${(trackerAge ?? 0) > 1 ? " stale" : ""}`} />Project tracker {trackerAge == null || !synced ? "not imported" : `imported ${niceDate(synced)} · ${ago(trackerAge)}`}</span>
-            <span>{needYou.length} need{needYou.length === 1 ? "s" : ""} you{fyi.length > 0 && <> · <button type="button" className="ab-link" onClick={showFyi}>{fyi.length} for info</button></>}</span>
-          </div>
-        </div>
-        <div className="ab-side">
+    <div className={`ab-screen bx swap${loading ? " loading" : ""}`}>
+      {/* Sticky bar: where you are, the period, and the two ways out (Cash, Ask). */}
+      <div className="bx-bar">
+        <div className="bx-crumb">Brief <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg> <b>{periodTitle}</b></div>
+        <div className="bx-bar-r">
           {rangePicker}
-          {needYou.length > 0 && <div className="ab-progress">
-            <div className="row">{done} of {fs.length} handled <span>{waiting ? `${plural(waiting, "draft")} waiting` : `${fs.length ? Math.round((done / fs.length) * 100) : 0}%`}</span></div>
-            <div className="ab-track"><div className="ab-fill" style={{ width: `${fs.length ? (done / fs.length) * 100 : 0}%` }} /></div>
-          </div>}
+          {cashHref && <a className="bx-btn" href={cashHref}>Open Cash</a>}
+          {onAsk && <button type="button" className="bx-btn dark" onClick={() => onAsk()}><span aria-hidden>✦</span> Ask Aedium</button>}
         </div>
       </div>
 
-      {startHere && <p className="ab-start">{startHere}</p>}
-
-      <div className="ab-section">
-        <div className="ab-kpis num">
-          <div className={`ab-kpi${k.late > 0 ? " urgent" : ""}`}><div className="k">Overdue</div><div className="v">{k.late > 0 ? inr(k.late) : "None"}</div>
-            <div className="p">{k.late > 0 ? (allLate ? `All ${plural(k.openCount, "open invoice")} past due` : `${lateCount} of ${plural(k.openCount, "open invoice")} past due`) : `${plural(k.openCount, "open invoice")}, none late`}</div></div>
-          <div className="ab-kpi"><div className="k">Ready to invoice</div><div className="v">{it.length ? inr(itValue) : "None"}</div><div className="p">{it.length ? plural(it.length, "completed stage") : "Every completed stage is invoiced"}{stale ? ` · data to ${mon(d.reportMonth).slice(0, 3)}` : ""}</div></div>
-          {k.collectedMonth > 0 && !sample
-            ? <div className="ab-kpi"><div className="k">Collected</div><div className="v">{inr(k.collectedMonth)}</div><div className="p">{per}</div></div>
-            : sample
-              ? <div className="ab-kpi gap"><div className="k">Collected</div>
-                  {zohoHref ? <a className="ab-connect" href={zohoHref}>Connect Zoho Books →</a> : <div className="v">Not connected</div>}
-                  <div className="p">Showing sample data until the live ledger is linked</div></div>
-              : <div className="ab-kpi gap"><div className="k">Collected</div><div className="v">None recorded</div>
-                  <div className="p">No receipts in {custom ? "this period" : mon(d.reportMonth)}{lastReceipt ? ` · last on ${niceDate(lastReceipt)}` : ""}</div></div>}
-          <div className="ab-kpi"><div className="k">Billed{stale ? ` · ${mon(d.reportMonth).slice(0, 3)} ${d.reportMonth.slice(0, 4)}` : ""}</div><div className="v">{inr(k.billedMonth)}</div>
-            <div className="p">{per}{change != null && <> · <span className={`ab-delta ${change >= 0 ? "up" : "down"}`}>{change >= 0 ? "↑" : "↓"} {Math.abs(change)}% vs {custom ? "previous" : prevMonth.slice(0, 3)}</span></>}</div></div>
+      <header className="bx-head">
+        <div className="ab-label">{longDate(d.today)}{scope ? ` · ${scope}` : ""}</div>
+        <h1 className="ab-greet">{greeting()}{name ? `, ${name}` : ""}. <span>{open ? `${count(open, "thing", true)} need${open === 1 ? "s" : ""} you today.` : "Nothing needs you today."}</span></h1>
+        <div className="ab-prov">
+          {synced && trackerAge === 0 && <span>Prepared {timeOf(synced)}</span>}
+          <span className="ab-fresh"><i className={`ab-dot${sample || (syncAge ?? 0) > 1 ? " stale" : ""}`} />{sample ? "Zoho Books: sample data" : `Zoho Books synced ${syncAge == null ? "—" : ago(syncAge)}`}</span>
+          <span className="ab-fresh"><i className={`ab-dot${(trackerAge ?? 0) > 1 ? " stale" : ""}`} />Project tracker {trackerAge == null || !synced ? "not imported" : `imported ${niceDate(synced)} · ${ago(trackerAge)}`}</span>
+          <span>Portfolio <b>{inr(k.contract)}</b> · <b>{inr(k.yetToBill)}</b> still to bill</span>
         </div>
-        <div className="ab-portfolio">Portfolio <b>{inr(k.contract)}</b> · <b>{inr(k.yetToBill)}</b> still to bill</div>
-      </div>
+      </header>
 
-      {/* One card for every finding: a single region to scan (common region), rows in priority order with the same
-          anatomy (tag column, sentence, context, confidence + source, actions), hairlines between them. */}
-      <section className="ab-findings" aria-labelledby="ab-findings-h">
-        <div className="ab-findings-head">
-          <h2 id="ab-findings-h" className="ab-label">{fs.length ? "Needs you · by priority" : "Findings"}</h2>
-          {fs.length > 0 && <span className="ab-src">{plural(fs.length, "finding")} · sorted by priority, then value</span>}
+      {needYou.length > 0 && (
+        <div className="bx-card bx-banner">
+          <span className="bx-mk" aria-hidden>A</span>
+          <p><b>{plural(needYou.length, "recommended action")}</b>{startHere ? <> · {startHere}</> : " · all handled for today"}</p>
+          <div className="bx-prog">{done} of {fs.length} handled{waiting ? ` · ${plural(waiting, "draft")} waiting` : ""}<span className="bx-track"><i style={{ width: `${fs.length ? (done / fs.length) * 100 : 0}%` }} /></span></div>
         </div>
-        {!sections.length && <p className="ab-empty">Your role&apos;s brief has no billing or cash figures. Studio and people views are under Studios.</p>}
-        {sections.length > 0 && !fs.length && <p className="ab-empty">Nothing is overdue, waiting for an invoice or past its contract end.</p>}
-        {fs.map((f) => {
-          const h = handled[f.id];
-          const tag = <div className="ab-tagcol"><span className={`ab-pri ${f.pri}`}>{f.pri === "urgent" ? "Urgent" : f.pri === "watch" ? "Watch" : "FYI"}</span><span className="ab-label">{f.area}</span></div>;
-          if (h === "snoozed" || h === "dismissed" || h === "approved") return (
-            <div key={f.id} className="ab-item ab-folded">
-              {tag}
-              <div className="ab-foldline"><span>{h === "snoozed" ? "Snoozed until tomorrow" : h === "dismissed" ? "Marked not useful" : "Approved · send it from your mailbox"}</span>
-                {h !== "approved" && <button type="button" className="ab-btn ghost" onClick={() => mark(f.id, null)}>Undo</button>}</div>
-            </div>
-          );
-          return (
-            <article key={f.id} className="ab-item">
-              {tag}
-              <div className="ab-body">
-                <p className="say">{f.say}</p>
-                {f.context && <div className="ab-context">{f.context}</div>}
-                <div className="ab-meta"><Conf level={f.conf} why={f.why} /><span className="ab-src">{f.src}</span></div>
-                <div className="ab-actions">
-                  {h === "drafted" && f.primary
-                    ? <><span className="ab-approve">Draft waiting · needs your approval</span>
-                        <button type="button" className="ab-btn primary" onClick={() => onDraft(f.primary!.agent, f.primary!.ref)}>Review &amp; approve</button></>
-                    : f.primary && <button type="button" className="ab-btn primary" onClick={() => { onDraft(f.primary!.agent, f.primary!.ref); mark(f.id, "drafted"); }}>{f.primary.label}</button>}
-                  {f.secondary && <a className="ab-btn" href={f.secondary.href}>{f.secondary.label}</a>}
-                  <div className="ab-feedback">
-                    <button type="button" className="ab-btn ghost" onClick={() => mark(f.id, "snoozed")}>Snooze</button>
-                    <button type="button" className="ab-btn ghost" onClick={() => mark(f.id, "dismissed")}>Not useful</button>
-                  </div>
-                </div>
+      )}
+
+      <div className="bx-grid">
+        {showBill && (
+          <section className={`bx-card bx-pad ${showCash ? "c5" : "c6"}`}>
+            <div className="bx-ch">
+              <div className="bx-ttl">
+                <div className="bx-big num">{inr(k.billedMonth)}{change != null && <small className={change >= 0 ? "up" : "dn"}>{change >= 0 ? "↑" : "↓"} {Math.abs(change)}%</small>}</div>
+                <div className="bx-lbl">Billed in {custom ? "this period" : mon(d.reportMonth)}{change != null ? ` · vs ${prevMonth.slice(0, 3)}` : ""}</div>
               </div>
-            </article>
-          );
-        })}
-        {fyi.length > 0 && (
-          <div className="ab-fyi" ref={fyiRef}>
-            <button type="button" className="ab-fyi-toggle" aria-expanded={fyiOpen} onClick={() => setFyiOpen(!fyiOpen)}>
-              <span className="ab-pri fyi">FYI</span><span>{plural(fyi.length, "more item")} for information · nothing to do today</span><span className="ab-fyi-chev" aria-hidden="true">{fyiOpen ? "▴" : "▾"}</span>
-            </button>
-            {fyiOpen && <ul className="ab-fyi-list">
-              {fyi.map((x) => <li key={x.id}><span>{x.fact}</span>{x.href !== "#brief" && <a className="ab-link" href={x.href}>{x.label}</a>}</li>)}
-            </ul>}
-          </div>
+              <span className="bx-sel">12 months</span>
+            </div>
+            {d.trend ? <BilledChart trend={d.trend} studio={d.studio} month={d.reportMonth} /> : null}
+            <div className="bx-foot">
+              <span><i className="bx-dot" style={{ background: "var(--bx-bar)" }} />Billed</span>
+              <span><i className="bx-dot" style={{ background: "var(--bx-stone)" }} />12-month trend</span>
+              <span className="sp" />
+              <span>{k.collectedMonth > 0 && !sample ? `Collected ${inr(k.collectedMonth)} · ${per}` : sample ? "Collections: sample data" : `No receipts${lastReceipt ? ` · last ${niceDate(lastReceipt)}` : ""}`}</span>
+            </div>
+          </section>
         )}
-      </section>
 
-      {children}
+        {showCash && (
+          <section className={`bx-card bx-pad ${showBill ? "c7" : "c12"}`}>
+            <div className="bx-ch">
+              <div className="bx-ttl"><h3>Receivables ageing</h3>
+                <div className="bx-sub"><Fig ev={evOpen}>{inr(k.outstanding)}</Fig> outstanding · {k.late > 0 ? (allLate ? `all ${plural(k.openCount, "open invoice")} past due` : `${lateCount} of ${plural(k.openCount, "open invoice")} past due`) : "none late"}</div></div>
+              <a className="bx-sel" href="#cash/receivables">Receivables →</a>
+            </div>
+            <AgeingChart open={d.open} />
+            <div className="bx-foot">
+              <span><i className="bx-dot" style={{ background: "var(--bx-bar)" }} />Outstanding</span>
+              <span><i className="bx-dot" style={{ background: "var(--bx-rust)" }} />Needs attention</span>
+              <span className="sp" /><span>Source: Zoho Books{sample ? " (sample)" : ""}</span>
+            </div>
+          </section>
+        )}
+
+        {showBill && (
+          <section className={`bx-card bx-pad ${showCash ? "c5" : "c6"}`}>
+            <div className="bx-ch">
+              <div className="bx-ttl"><div className="bx-big num">{inr(k.yetToBill)}</div><div className="bx-lbl">Still to bill, of {inr(k.contract)} signed</div></div>
+              <span className="bx-sel">By studio</span>
+            </div>
+            <StudioBars studios={d.studios} />
+            {it.length > 0 && <div className="bx-note">Ready to invoice now: <Fig ev={evStages}>{inr(itValue)}</Fig> across {plural(it.length, "completed stage")}</div>}
+            <div className="bx-foot"><span>Still to bill by studio · {plural(d.kpi.activeLines ?? 0, "active line")}</span></div>
+          </section>
+        )}
+
+        <section className={`bx-card bx-pad ${showBill ? "c7" : "c12"}`}>
+          {showCash && <>
+            <div className="bx-ch">
+              <div className="bx-ttl"><h3>Who owes most</h3><div className="bx-sub">Overdue balance by client, with the oldest invoice</div></div>
+            </div>
+            <OwesBars open={d.open} />
+          </>}
+          {children && <div className={`bx-since${showCash ? "" : " solo"}`}>{children}</div>}
+        </section>
+
+        {/* Needs you: one table, rows in priority order, each with its value, confidence and next step. */}
+        <section className="bx-card bx-pad c12 bx-needs" aria-labelledby="ab-findings-h">
+          <div className="bx-ch">
+            <div className="bx-ttl"><h3 id="ab-findings-h">{fs.length ? "Needs you" : "Findings"}</h3>
+              <div className="bx-sub">{fs.length ? `${plural(fs.length, "finding")} · sorted by priority, then value` : "Nothing is overdue, waiting for an invoice or past its contract end."}</div></div>
+            {snoozed > 0 && <span className="bx-sel">Snoozed or dismissed ({snoozed})</span>}
+            {onAsk && fs.length > 0 && <button type="button" className="bx-btn dark" onClick={() => onAsk("Walk me through today's brief: what needs me first, and why?")}><span aria-hidden>✦</span> Work through with Ask</button>}
+          </div>
+          {!sections.length && <p className="bx-empty">Your role&apos;s brief has no billing or cash figures. Studio and people views are under Studios.</p>}
+          {fs.length > 0 && (
+            <div className="bx-tbl" role="table" aria-label="Findings by priority">
+              <div className="bx-tr bx-th" role="row">
+                <span role="columnheader">Priority</span><span role="columnheader">Finding</span><span role="columnheader">Area</span>
+                <span role="columnheader">Value</span><span role="columnheader">Confidence</span><span role="columnheader" className="r">Action</span>
+              </div>
+              {fs.map((f) => {
+                const h = handled[f.id];
+                const pri = <span role="cell"><span className={`bx-pri ${f.pri}`}>{priLabel(f.pri)}</span></span>;
+                const area = <span role="cell"><span className="bx-tag"><i style={{ background: areaDot[f.area] ?? "var(--bx-bar)" }} />{f.area}</span></span>;
+                if (h === "snoozed" || h === "dismissed" || h === "approved") return (
+                  <div key={f.id} className="bx-tr folded" role="row">
+                    {pri}
+                    <span role="cell" className="bx-say">{h === "snoozed" ? "Snoozed until tomorrow" : h === "dismissed" ? "Marked not useful" : "Approved · send it from your mailbox"}</span>
+                    {area}<span role="cell" className="num bx-v">{inr(f.impact)}</span><span role="cell" />
+                    <span role="cell" className="bx-act">{h !== "approved" && <button type="button" className="bx-btn sm" onClick={() => mark(f.id, null)}>Undo</button>}</span>
+                  </div>
+                );
+                return (
+                  <div key={f.id} className="bx-tr" role="row">
+                    {pri}
+                    <span role="cell" className="bx-say">{f.say}{f.context && <span className="bx-meta">{f.context}</span>}<span className="bx-meta src">{f.src}</span></span>
+                    {area}
+                    <span role="cell" className="num bx-v">{inr(f.impact)}</span>
+                    <span role="cell"><Conf level={f.conf} why={f.why} /></span>
+                    <span role="cell" className="bx-act">
+                      <span className="bx-act-row">
+                        {h === "drafted" && f.primary
+                          ? <button type="button" className="bx-btn dark sm" onClick={() => onDraft(f.primary!.agent, f.primary!.ref)}>Review &amp; approve</button>
+                          : f.primary && <button type="button" className="bx-btn dark sm" onClick={() => { onDraft(f.primary!.agent, f.primary!.ref); mark(f.id, "drafted"); }}>{f.primary.label}</button>}
+                        {f.secondary && <a className="bx-btn sm" href={f.secondary.href}>{f.secondary.label}</a>}
+                      </span>
+                      <span className="bx-act-row quiet">
+                        {h === "drafted" && <span className="bx-wait">Draft waiting</span>}
+                        <button type="button" className="bx-q" onClick={() => mark(f.id, "snoozed")}>Snooze</button>
+                        <button type="button" className="bx-q" onClick={() => mark(f.id, "dismissed")}>Not useful</button>
+                      </span>
+                    </span>
+                  </div>
+                );
+              })}
+              {fyi.length > 0 && (
+                <div className="bx-fyi" ref={fyiRef}>
+                  <button type="button" className="bx-fyi-t" aria-expanded={fyiOpen} onClick={() => setFyiOpen(!fyiOpen)}>
+                    <span aria-hidden>{fyiOpen ? "−" : "+"}</span> {plural(fyi.length, "more item")} for information · nothing to do today
+                  </button>
+                  {fyiOpen && <ul className="bx-fyi-list">
+                    {fyi.map((x) => <li key={x.id}><span>{x.fact}</span>{x.href !== "#brief" && <a className="ab-link" href={x.href}>{x.label}</a>}</li>)}
+                  </ul>}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
-

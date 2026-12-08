@@ -393,15 +393,15 @@ export function build(r: Raw, range: Range | null = null) {
   const mismatches = r.lines.filter((l) => l.sl_no && billedBySl.has(l.sl_no) && Math.abs((l.billed_amount ?? 0) - billedBySl.get(l.sl_no)!) > 1000).length;
 
   // ---- studios ----
-  const studioMap = new Map<string, { studio: string; tcv: number; revenue: number; lines: number }>();
+  const studioMap = new Map<string, { studio: string; tcv: number; ytb: number; revenue: number; lines: number }>();
   for (const l of active) {
     const k = l.studio ?? "Unassigned";
-    const s = studioMap.get(k) ?? { studio: k, tcv: 0, revenue: 0, lines: 0 };
-    s.tcv += l.split_value ?? 0; s.lines++; studioMap.set(k, s);
+    const s = studioMap.get(k) ?? { studio: k, tcv: 0, ytb: 0, revenue: 0, lines: 0 };
+    s.tcv += l.split_value ?? 0; s.ytb += l.yet_to_bill_amount ?? 0; s.lines++; studioMap.set(k, s);
   }
   for (const s of r.stages) if (s.billed_on?.startsWith(reportMonth)) {
     const k = s.studio ?? "Unassigned";
-    const x = studioMap.get(k) ?? { studio: k, tcv: 0, revenue: 0, lines: 0 };
+    const x = studioMap.get(k) ?? { studio: k, tcv: 0, ytb: 0, revenue: 0, lines: 0 };
     x.revenue += s.fee ?? 0; studioMap.set(k, x);
   }
   const studios = [...studioMap.values()].sort((a, b) => b.tcv - a.tcv);

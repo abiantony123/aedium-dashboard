@@ -24,8 +24,6 @@ import LeakageView from "./leakageview";
 import CashWorkspace, { CASH_TABS } from "./cashview";
 import BriefCard from "./briefcard";
 import { SECTIONS_FOR } from "@/lib/brief-scope";
-import LateCard from "./latecard";
-import TrendCard from "./trendcard";
 import DateRange from "./daterange";
 import type { Range } from "@/lib/period";
 import type { inbox as inboxFn } from "@/lib/inbox";
@@ -86,6 +84,19 @@ function SinceRow({ id, label, value, count, title, sub, items, empty }: { id: s
         </div>, document.body)}
     </div>
   );
+}
+// Sidebar icons, one per section.
+function NavIcon({ t }: { t: Tab }) {
+  const P: Partial<Record<Tab, React.ReactNode>> = {
+    brief: <path d="M4 5h16M4 12h10M4 19h7" />,
+    cash: <><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></>,
+    plan: <path d="M4 19V9M10 19V5M16 19v-7M22 19H2" />,
+    finance: <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5" />,
+    agents: <><rect x="4" y="7" width="16" height="12" rx="3" /><path d="M12 3v4M9 13h.01M15 13h.01" /></>,
+    studios: <><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></>,
+    rag: <path d="M4 4h6l2 2h8v14H4z" />,
+  };
+  return <svg viewBox="0 0 24 24" aria-hidden="true">{P[t] ?? <circle cx="12" cy="12" r="3" />}</svg>;
 }
 const shortDay = (iso: string | null) => iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : "none yet";
 
@@ -727,49 +738,47 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
   })();
 
   return (
-    <div className="wrap">
+    <div className="wrap sx-app">
       <a className="skip-link" href="#" onClick={(e) => { e.preventDefault(); const m = document.querySelector<HTMLElement>("main.screen:not([hidden])"); if (m) { m.tabIndex = -1; m.focus(); } }}>Skip to content</a>
-      <header className="top">
-        <div className="logo">Aedium <span>· MIS</span></div>
-        <nav className="tabs" aria-label="Sections">
-          {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}>{t === "rag" ? "RAG" : t[0].toUpperCase() + t.slice(1)}</a>)}
-          {show("ask") && <button type="button" className={`tab-ask${askOpen ? " on" : ""}`} onClick={() => (askOpen ? setAskOpen(false) : openAsk())} aria-haspopup="dialog" aria-expanded={askOpen} title="Ask Aedium Agent (Ctrl+K)">
-            <span className="tab-ask-ico" aria-hidden>✦</span>Ask</button>}
-        </nav>
-        <div className="tools">
+      {/* App shell: a dark sidebar like a desktop app (sections, Ask, apps, the signed-in person) beside a warm canvas. */}
+      <aside className="sx-side" aria-label="Aedium">
+        <div className="sx-top">
+          <div className="sx-word">Aedium</div>
           <Bell notes={notifications} />
-          <button type="button" className="icon opt" onClick={refreshData} disabled={pending} title={`Refresh data${d.lastRun?.finished_at ? ` · tracker imported ${niceDate(d.lastRun.finished_at)}` : ""}`} aria-label="Refresh data">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></svg>
+          <button type="button" className="sx-ico" onClick={refreshData} disabled={pending} title={`Refresh data${d.lastRun?.finished_at ? ` · tracker imported ${niceDate(d.lastRun.finished_at)}` : ""}`} aria-label="Refresh data">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></svg>
           </button>
-          <button type="button" className="icon opt theme-btn" onClick={toggleTheme} title="Switch light / dark theme">
-            <span className="only-dark">
-              <span className="sr">Switch to light theme</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-            </span>
-            <span className="only-light">
-              <span className="sr">Switch to dark theme</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-              </svg>
-            </span>
+          <button type="button" className="sx-ico theme-btn" onClick={toggleTheme} title="Switch light / dark theme">
+            <span className="only-dark"><span className="sr">Switch to light theme</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg></span>
+            <span className="only-light"><span className="sr">Switch to dark theme</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg></span>
           </button>
-          {show("connect") && <a className="icon opt" href="#connect" aria-label="Connect AI" title="Connect AI" aria-current={tab === "connect" ? "page" : undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v4" /></svg></a>}
-          {show("brief") && <a className="icon opt xls" href={exportHref} aria-label="Export tracker to Excel" title="Export tracker (.xlsx)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" /></svg></a>}
-          <div className="me" ref={meRef}>
-            <button type="button" className="avatar" aria-haspopup="menu" aria-expanded={meOpen} onClick={() => setMeOpen(!meOpen)} title={`${ROLE_LABEL[role]}${roleStudio ? ` · ${roleStudio}` : ""} · ${email}`}>{initials}</button>
-            {meOpen && <div className="me-pop card" role="menu">
-              <div className="me-who"><b>{ROLE_LABEL[role]}{roleStudio ? ` · ${roleStudio}` : ""}</b><small>{email}</small></div>
-              <button type="button" role="menuitem" onClick={() => { setMeOpen(false); refreshData(); }} disabled={pending}>Refresh data</button>
-              <button type="button" role="menuitem" onClick={() => { setMeOpen(false); toggleTheme(); }}>Switch light / dark</button>
-              {show("connect") && <a role="menuitem" href="#connect" onClick={() => setMeOpen(false)}>Connect AI</a>}
-              {show("brief") && <a role="menuitem" href={exportHref} onClick={() => setMeOpen(false)}>Export tracker (.xlsx)</a>}
-              <form action={signOut}><button role="menuitem" className="me-out">Sign out</button></form>
-            </div>}
-          </div>
         </div>
-      </header>
+        <nav className="sx-nav" aria-label="Sections">
+          {show("ask") && <button type="button" className={`sx-new${askOpen ? " on" : ""}`} onClick={() => (askOpen ? setAskOpen(false) : openAsk())} aria-haspopup="dialog" aria-expanded={askOpen} title="Ask Aedium Agent (Ctrl+K)">
+            <span className="sx-plus" aria-hidden>✦</span>Ask Aedium<span className="sx-k">Ctrl K</span></button>}
+          {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}><NavIcon t={t} />{t === "rag" ? "Documents" : t[0].toUpperCase() + t.slice(1)}</a>)}
+        </nav>
+        {(show("connect") || show("brief")) && <div className="sx-grp">
+          <div className="sx-grp-h">Apps</div>
+          <nav className="sx-nav" aria-label="Apps">
+            {show("connect") && <a href="#connect" aria-current={tab === "connect" ? "page" : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0zM12 16v5" /></svg>Connect AI</a>}
+            {show("brief") && <a href={exportHref}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16" /></svg>Export to Excel</a>}
+          </nav>
+        </div>}
+        <div className="me sx-me" ref={meRef}>
+          <button type="button" className="sx-who" aria-haspopup="menu" aria-expanded={meOpen} onClick={() => setMeOpen(!meOpen)} title={email}>
+            <span className="sx-av">{initials}</span>
+            <span className="sx-whot"><b>{email.startsWith("demo-") ? "Demo" : email.split("@")[0]}</b><small>{ROLE_LABEL[role]}{roleStudio ? ` · ${roleStudio}` : ""}</small></span>
+          </button>
+          {meOpen && <div className="me-pop card sx-menu" role="menu">
+            <div className="me-who"><b>{ROLE_LABEL[role]}{roleStudio ? ` · ${roleStudio}` : ""}</b><small>{email}</small></div>
+            <button type="button" role="menuitem" onClick={() => { setMeOpen(false); refreshData(); }} disabled={pending}>Refresh data</button>
+            <button type="button" role="menuitem" onClick={() => { setMeOpen(false); toggleTheme(); }}>Switch light / dark</button>
+            <form action={signOut}><button role="menuitem" className="me-out">Sign out</button></form>
+          </div>}
+        </div>
+      </aside>
+      <div className="sx-main">
 
       {SUBS[tab] && tab !== "cash" && <nav className="subtabs" aria-label="Sub-pages">
         {SUBS[tab]!.map(([kk, label], i) => <a key={kk} href={i ? `#${tab}/${kk}` : `#${tab}`} aria-current={sub === kk ? "page" : undefined}>{label}
@@ -782,11 +791,11 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
       <main className="screen hero" hidden={tab !== "brief" || !show("brief")}>
         <BriefCard d={d} loading={pending} sections={SECTIONS_FOR[role]} email={email} itemCount={findings.length}
           rangePicker={rangePicker} onDraft={(agent, ref) => openDraft(agent, ref)} initialHandled={handled} approvedRefs={approvedRefs} zohoHref={show("finance") ? "#finance" : undefined}
+          cashHref={show("cash") ? "#cash" : undefined} onAsk={show("ask") ? askAbout : undefined}
           fyi={findings.filter((f) => !BRIEF_COVERS.has(f.id)).map((f) => ({ id: f.id, fact: f.fact, label: f.action.label, href: `#${f.action.tab}` }))}>
-        {/* Recent activity beside who owes money: two short, related "what is happening" panels share a row; the trend (analysis) follows full width. */}
-        <div className={`ab-pair${SECTIONS_FOR[role].includes("cash") ? "" : " solo"}`}>
-          <section className="card since">
-            <h2>{d.period.custom ? "In this period" : "Since yesterday"}</h2>
+        {/* Recent activity, shown under "Who owes most". */}
+          <section className="since bx-since-in">
+            <h3>{d.period.custom ? "In this period" : "Since yesterday"}</h3>
             <div className="rows">
               {(() => {
                 const si = d.sinceItems;
@@ -824,11 +833,6 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
               <div className="src">Last invoice {shortDay(d.since.last.invoice)} · last receipt {shortDay(d.since.last.receipt)}{d.since.last.stage ? ` · last stage completed ${shortDay(d.since.last.stage)}` : " · no stage marked complete in the MIS yet"}</div>
             )}
           </section>
-          {SECTIONS_FOR[role].includes("cash") && <LateCard open={d.open} sample={d.zohoIsSample} />}
-        </div>
-        {SECTIONS_FOR[role].includes("billing") && <div className="a-row2 one">
-          <TrendCard trend={d.trend} studio={d.studio} onAsk={show("ask") ? askAbout : undefined} />
-        </div>}
         </BriefCard>
       </main>
 
@@ -1237,6 +1241,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
         </div>
       )}
       {toast && <div className="toast" role="status">{toast}</div>}
+      </div>
     </div>
   );
 }

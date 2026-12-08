@@ -50,39 +50,75 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
     studios = [...new Set((data ?? []).map((r) => r.studio as string))].sort();
   } catch { /* studio list is optional */ }
   return (
-    <main className="wrap login">
-      <section className="card">
-        <div className="logo">Aedium <span>· MIS</span></div>
-        {demo ? (
-          <>
-            <h1>Aedium MIS. <em>Demo.</em></h1>
-            <p>Order book, billing and collections from the master tracker. Pick who you are; each role sees its own screens and actions.</p>
-            <form action={enterDemo} className="personas">
-              {process.env.DEMO_PASSCODE && <input id="passcode" name="passcode" type="password" required placeholder="Passcode" aria-label="Passcode" />}
-              <label htmlFor="studio" className="note">Studio for the project director</label>
-              <select id="studio" name="studio" className="field" defaultValue={studios[0] ?? ""}>{studios.map((s) => <option key={s} value={s}>{s}</option>)}</select>
-              <div className="persona-grid">
-                {ROLES.map((r) => (
-                  <button key={r} className={`persona${r === "admin" ? " primary" : ""}`} type="submit" name="role" value={r}>
-                    <b>{ROLE_LABEL[r]}</b><small>{ROLE_NOTE[r]}</small>
-                  </button>
-                ))}
-              </div>
+    <main className="lx">
+      <section className="lx-form">
+        <div className="lx-inner">
+          <span className="lx-mark" aria-hidden>A</span>
+          <h1>Sign in to Aedium</h1>
+          {demo ? (
+            <form action={enterDemo} className="lx-fields">
+              {process.env.DEMO_PASSCODE && (
+                <label className="lx-field"><span>Passcode</span>
+                  <input id="passcode" name="passcode" type="password" required autoComplete="current-password" placeholder="Enter the demo passcode" /></label>
+              )}
+              <label className="lx-field"><span>Sign in as</span>
+                <select id="role" name="role" defaultValue="admin">
+                  {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]} · {ROLE_NOTE[r]}</option>)}
+                </select></label>
+              {studios.length > 0 && (
+                <label className="lx-field"><span>Studio <em>(project director only)</em></span>
+                  <select id="studio" name="studio" defaultValue={studios[0]}>{studios.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+              )}
+              <button className="lx-btn" type="submit">Continue</button>
             </form>
-          </>
-        ) : (
-          <>
-            <h1>Sign in. <em>We&apos;ll email you a link.</em></h1>
-            <p>Use the work email you were invited with. The link signs you in on this device.</p>
-            <form action={sendLink}>
-              <input id="email" name="email" type="email" autoComplete="email" required placeholder="you@company.com" aria-label="Work email" />
-              <button className="pill pink" type="submit">Email me a sign-in link</button>
+          ) : (
+            <form action={sendLink} className="lx-fields">
+              <label className="lx-field"><span>Email</span>
+                <input id="email" name="email" type="email" autoComplete="email" required placeholder="name@company.com" /></label>
+              <button className="lx-btn" type="submit">Continue</button>
+              <p className="lx-hint">We&apos;ll email you a sign-in link for this device.</p>
             </form>
-            {q.sent && <div className="msg">Check your inbox for the sign-in link.</div>}
-          </>
-        )}
-        {q.e && <div className="msg err">{MSG[q.e] ?? "Sign-in failed. Try again."}</div>}
+          )}
+          {q.sent && <p className="lx-msg" role="status">Check your inbox for the sign-in link.</p>}
+          {q.e && <p className="lx-msg err" role="alert">{MSG[q.e] ?? "Sign-in failed. Try again."}</p>}
+        </div>
+        <p className="lx-foot">Aedium MIS · Order book, billing and collections{demo ? " · Demo" : ""}</p>
       </section>
+      <aside className="lx-art" aria-hidden>
+        <svg viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="lxSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2622" /><stop offset="1" stopColor="#4a4038" /></linearGradient>
+            <linearGradient id="lxCol" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#8f7f6b" /><stop offset=".35" stopColor="#e9dcc6" /><stop offset=".6" stopColor="#d6c6ac" /><stop offset="1" stopColor="#6e604f" />
+            </linearGradient>
+            <linearGradient id="lxShade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".55" /></linearGradient>
+            <linearGradient id="lxSun" x1="0" y1="0" x2="1" y2=".6"><stop offset="0" stopColor="#ffd9a0" stopOpacity=".35" /><stop offset=".55" stopColor="#ffd9a0" stopOpacity="0" /></linearGradient>
+            <linearGradient id="lxCast" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#000" stopOpacity=".5" /><stop offset="1" stopColor="#000" stopOpacity="0" /></linearGradient>
+            <linearGradient id="lxFade" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".6" /></linearGradient>
+            <pattern id="lxFlute" width="18" height="10" patternUnits="userSpaceOnUse"><rect width="9" height="10" fill="#000" opacity=".07" /></pattern>
+            <filter id="lxGrain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch" /><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .18 0" /></filter>
+          </defs>
+          <rect width="800" height="1000" fill="url(#lxSky)" />
+          {[40, 300, 560].map((x) => (
+            <g key={x}>
+              <rect x={x + 200} y="0" width="70" height="1000" fill="url(#lxCast)" />
+              <rect x={x} y="0" width="200" height="1000" fill="url(#lxCol)" />
+              <rect x={x} y="0" width="200" height="1000" fill="url(#lxFlute)" />
+              <rect x={x - 22} y="760" width="244" height="34" rx="4" fill="#d9caaf" />
+              <rect x={x - 34} y="794" width="268" height="40" rx="4" fill="#c7b697" />
+              <rect x={x - 44} y="834" width="288" height="166" fill="#b5a382" />
+            </g>
+          ))}
+          <rect width="800" height="1000" fill="url(#lxShade)" />
+          <rect width="800" height="1000" fill="url(#lxSun)" />
+          <rect width="800" height="1000" fill="url(#lxFade)" />
+          <rect width="800" height="1000" filter="url(#lxGrain)" />
+        </svg>
+        <blockquote>
+          <p>One live view of every project, stage and invoice.</p>
+          <cite>Aedium Design · Management information system</cite>
+        </blockquote>
+      </aside>
     </main>
   );
 }
