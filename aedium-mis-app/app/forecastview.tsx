@@ -1,6 +1,6 @@
 "use client";
 // F2 · Plan › Forecast. Manual outlook vs probability-weighted billing, cash by 31 March, monthly bars, movers, payment dates, by studio.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { inr, monthLabel } from "@/lib/format";
 import { can, type Role } from "@/lib/rbac";
 import type { Forecast } from "@/lib/forecast";
@@ -12,6 +12,9 @@ const mon = (ym: string | null) => ym ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun
 
 export default function ForecastView({ f, backtest, role, studio, run, pending }: { f: F | null; backtest: { month: string; forecast: number; actual: number | null }[]; role: Role; studio: string | null; run: Run; pending: boolean }) {
   const [view, setView] = useState<"month" | "studio" | "client">("month");
+  // The switched block sits below the headline cards, so bring it into view after a click.
+  const viewRef = useRef<HTMLDivElement>(null), clicked = useRef(false);
+  useEffect(() => { if (clicked.current) viewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [view]);
   if (!f) return <div className="banner">Forecast needs the latest SQL migration (supabase/migrations/20261122000000_po_inbox_forecast_leakage.sql).</div>;
   const m = f.manual, t = f.total;
   const scale = Math.max(m.outlook, t.high, 1);
@@ -26,7 +29,7 @@ export default function ForecastView({ f, backtest, role, studio, run, pending }
       <h1>What will really be billed, <em>and when will the cash land?</em></h1>
       <div className="chips">
         <div className="seg sm" role="group" aria-label="View">
-          {(["month", "studio", "client"] as const).map((v) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>By {v}</button>)}
+          {(["month", "studio", "client"] as const).map((v) => <button key={v} aria-pressed={view === v} onClick={() => { clicked.current = true; setView(v); }}>By {v}</button>)}
         </div>
         <span className="ktag k-amber">Model {f.model} · cash uses Zoho Books sample data</span>
       </div>
@@ -59,6 +62,7 @@ export default function ForecastView({ f, backtest, role, studio, run, pending }
         </div>
       </div>
 
+      <div ref={viewRef} style={{ scrollMarginTop: 76 }}>
       {view === "month" && <section className="card f2-chart">
         <div className="dhead"><h2>Billing and collections by month</h2><div className="legend"><span><i style={{ background: "light-dark(var(--blue), var(--hl, #D6FD3A))" }} />Billing, most likely</span><span><i style={{ border: "1.5px dashed var(--muted)" }} />80% range</span><span><i style={{ background: "light-dark(var(--pink), var(--hl3, #A3ABBD))" }} />Collections, most likely</span></div></div>
         <div className="f2-bars" style={{ height: H + 50 }}>
@@ -75,6 +79,7 @@ export default function ForecastView({ f, backtest, role, studio, run, pending }
       </section>}
       {view === "studio" && <Table title="Forecast by studio" rows={f.byStudio.map((r) => [r.studio, inr(r.manual), inr(r.forecast), r.manual ? r.forecast / r.manual : 0])} heads={["STUDIO", "MANUAL OUTLOOK", "FORECAST", "FORECAST AS SHARE OF OUTLOOK"]} />}
       {view === "client" && <Table title="Forecast by client (still to bill this FY)" rows={f.byClient.map((r) => [r.client, "", inr(r.forecast), r.forecast / Math.max(1, f.byClient[0]?.forecast ?? 1)])} heads={["CLIENT", "", "FORECAST", "SHARE OF TOP CLIENT"]} />}
+      </div>
 
       <div className="f2-row2">
         <section className="card f2-movers">
