@@ -28,7 +28,7 @@ type Source = { n: number; document_id: number; label: string; cited: string; fi
 export async function GET() {
   const { user } = await dataClient();
   if (!user) return NextResponse.json({ departments: [] }, { status: 401 });
-  return NextResponse.json({ departments: departmentsFor(user.role) });
+  return NextResponse.json({ departments: departmentsFor(user.role), model: MODEL });
 }
 
 export async function POST(req: Request) {

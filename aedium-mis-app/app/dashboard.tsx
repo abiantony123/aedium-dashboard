@@ -152,10 +152,10 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
   }, [findingsKey, d.studio, d.client, d.project, d.stage, d.period.custom, d.period.from, d.period.to]);
   const text = ins.narrative;
   const [tab, setTab] = useState<Tab>("brief");
-  // Aedium Agent: a panel docked on the right, opened from the menu bar or Ctrl+K. The page stays usable beside it.
-  // It mounts on first open and stays mounted, so the conversation survives closing it and switching tabs.
-  const [askOpen, setAskOpen] = useState(false);
+  // Aedium Agent: its own page (#ask), opened from the sidebar, the page bars, the Brief or Ctrl+K.
+  // It mounts on first open and stays mounted, so the conversation survives switching tabs.
   const [askMounted, setAskMounted] = useState(false);
+  const askOpen = tab === "ask";
   useEffect(() => {
     const a = document.querySelector<HTMLElement>('.tabs a[aria-current="page"]');
     const nav = a?.parentElement;
@@ -169,7 +169,16 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
     document.addEventListener("mousedown", off); document.addEventListener("keydown", off);
     return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", off); };
   }, [meOpen]);
-  const openAsk = () => { setAskMounted(true); setAskOpen(true); };
+  const backFrom = useRef<string>("brief");   // the page Ask was opened from, for its Back button
+  // Switch page in state and push the hash, so the URL-sync effect below never sees a stale tab.
+  const goTo = (hash: string) => {
+    const [h, s] = hash.split("/") as [Tab, string | undefined];
+    readHash.current = `${h}/${s ?? ""}`;
+    setTab(h); setSub(SUBS[h]?.some(([k]) => k === s) ? s! : SUBS[h]?.[0][0] ?? "");
+    history.pushState(history.state, "", `${location.pathname}${location.search}#${hash}`);
+  };
+  const openAsk = () => { setAskMounted(true); if (location.hash.slice(1).split("/")[0] !== "ask") { backFrom.current = location.hash.slice(1) || "brief"; goTo("ask"); } };
+  const closeAsk = () => goTo(backFrom.current && !backFrom.current.startsWith("ask") ? backFrom.current : "brief");
   // Ask with a question already typed (Brief's ask bar and "Ask why" links); n makes each request distinct.
   const [askQ, setAskQ] = useState<{ q: string; n: number } | null>(null);
   const askAbout = (q?: string) => { if (q?.trim()) setAskQ({ q: q.trim(), n: Date.now() }); openAsk(); };
@@ -178,21 +187,12 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
   useEffect(() => {
     if (!TABS.includes("ask")) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setAskMounted(true); setAskOpen((v) => !v); }
-      else if (e.key === "Escape") setAskOpen(false);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (location.hash.slice(1).split("/")[0] === "ask") closeAsk(); else openAsk(); }
     };
     addEventListener("keydown", onKey); return () => removeEventListener("keydown", onKey);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Focus the message box on open and give focus back on close.
-  const askReturn = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    document.body.classList.toggle("agent-open", askOpen);
-    if (askOpen) {
-      askReturn.current = document.activeElement as HTMLElement | null;
-      setTimeout(() => (document.getElementById("askInput") as HTMLTextAreaElement | null)?.focus(), 40);
-    } else askReturn.current?.focus?.();
-  }, [askOpen]);
+  useEffect(() => { if (askOpen) setAskMounted(true); }, [askOpen]);
   const [nameFilter, setNameFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement>(null);
@@ -218,13 +218,8 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
   useEffect(() => {
     const list = tabsKey.split(",") as Tab[];
     const read = () => {
-      if (location.hash.slice(1).split("/")[0] === "ask") {
-        // Old #ask links open the panel full size over the current (or first) tab.
-        setAskMounted(true); setAskOpen(true);
-        history.replaceState(null, "", `#${tabRef.current ?? list.find((x) => x !== "ask") ?? "brief"}`);
-      }
       const [h, s] = location.hash.slice(1).split("/") as [Tab, string | undefined];
-      const t = list.includes(h) && h !== "ask" ? h : list.find((x) => x !== "ask") ?? list[0];
+      const t = list.includes(h) ? h : list.find((x) => x !== "ask") ?? list[0];
       setTab(t); setSub(SUBS[t]?.some(([k]) => k === s) ? s! : SUBS[t]?.[0][0] ?? "");
       readHash.current = `${t}/${s ?? ""}`;
     };
@@ -740,7 +735,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
           </button>
         </div>
         <nav className="sx-nav" aria-label="Sections">
-          {show("ask") && <button type="button" className={`sx-new${askOpen ? " on" : ""}`} onClick={() => (askOpen ? setAskOpen(false) : openAsk())} aria-haspopup="dialog" aria-expanded={askOpen} title="Ask Aedium Agent (Ctrl+K)">
+          {show("ask") && <button type="button" className={`sx-new${askOpen ? " on" : ""}`} onClick={() => (askOpen ? closeAsk() : openAsk())} aria-current={askOpen ? "page" : undefined} title="Ask Aedium Agent (Ctrl+K)">
             <span className="sx-plus" aria-hidden>✦</span>Ask Aedium<span className="sx-k">Ctrl K</span></button>}
           {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}><NavIcon t={t} />{t === "rag" ? "Documents" : t[0].toUpperCase() + t.slice(1)}</a>)}
         </nav>
@@ -766,7 +761,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
       </aside>
       <div className="sx-main">
       {/* Page bar on every page but the Brief (which has its own): where you are, and Ask. */}
-      {tab !== "brief" && (() => {
+      {tab !== "brief" && tab !== "ask" && (() => {
         const name = tab === "rag" ? "Documents" : tab === "connect" ? "Connect AI" : tab[0].toUpperCase() + tab.slice(1);
         const subName = SUBS[tab]?.find(([kk]) => kk === sub)?.[1];
         return (
@@ -1086,10 +1081,9 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
       </main>
 
       {/* ================= ASK ================= */}
-      {show("ask") && askMounted && createPortal(
-        <div className="ag-dock" hidden={!askOpen} role="dialog" aria-modal="false" aria-label="Aedium Agent">
-          <Agent d={d} question={askQ} onClose={() => setAskOpen(false)} onApplied={() => start(() => router.refresh())} />
-        </div>, document.body)}
+      <main className="screen ap-screen" hidden={!askOpen || !show("ask")}>
+        {show("ask") && askMounted && <Agent d={d} question={askQ} active={askOpen} onBack={closeAsk} onApplied={() => start(() => router.refresh())} />}
+      </main>
 
       {/* ================= RAG (documents Ask searches) ================= */}
       <main className="screen hero" hidden={tab !== "rag" || !show("rag")}>
