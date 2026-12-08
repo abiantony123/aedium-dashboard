@@ -330,7 +330,6 @@ export default function BriefScreen({ d, loading, sections, email, rangePicker, 
             <div className="bx-ttl"><h3 id="ab-findings-h">{fs.length ? "Needs you" : "Findings"}</h3>
               <div className="bx-sub">{fs.length ? `${plural(fs.length, "finding")} · sorted by priority, then value` : "Nothing is overdue, waiting for an invoice or past its contract end."}</div></div>
             {snoozed > 0 && <span className="bx-sel">Snoozed or dismissed ({snoozed})</span>}
-            {onAsk && fs.length > 0 && <button type="button" className="bx-btn dark" onClick={() => onAsk("Walk me through today's brief: what needs me first, and why?")}><span aria-hidden>✦</span> Work through with Ask</button>}
           </div>
           {!sections.length && <p className="bx-empty">Your role&apos;s brief has no billing or cash figures. Studio and people views are under Studios.</p>}
           {fs.length > 0 && (

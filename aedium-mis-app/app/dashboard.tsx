@@ -95,9 +95,11 @@ function NavIcon({ t }: { t: Tab }) {
     agents: <><rect x="4" y="7" width="16" height="12" rx="3" /><path d="M12 3v4M9 13h.01M15 13h.01" /></>,
     studios: <><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></>,
     rag: <path d="M4 4h6l2 2h8v14H4z" />,
+    intake: <path d="M4 13h4l2 3h4l2-3h4M4 13l2.5-8h11L20 13v6H4z" />,
   };
   return <svg viewBox="0 0 24 24" aria-hidden="true">{P[t] ?? <circle cx="12" cy="12" r="3" />}</svg>;
 }
+const TAB_LABEL: Partial<Record<Tab, string>> = { rag: "Documents", connect: "Connect AI", intake: "PO intake" };
 const shortDay = (iso: string | null) => iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : "none yet";
 
 type Draft = { to: string; subject: string; body: string };
@@ -115,7 +117,7 @@ type Props = {
 const SUBS: Partial<Record<Tab, [string, string][]>> = {
   cash: CASH_TABS,
   plan: [["outlook", "Outlook"], ["forecast", "Forecast"], ["projection", "Monthly projection"]],
-  agents: [["approvals", "Approvals"], ["po-intake", "PO intake"], ["activity", "Agent Logs"]],
+  agents: [["approvals", "Approvals"], ["activity", "Agent Logs"]],
 };
 type Ins = { narrative: NarrativeT; source: "llm" | "rules"; generated_at: string | null; loading: boolean };
 
@@ -218,6 +220,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
   useEffect(() => {
     const list = tabsKey.split(",") as Tab[];
     const read = () => {
+      if (location.hash === "#agents/po-intake") history.replaceState(history.state, "", `${location.pathname}${location.search}#intake`);   // old link
       const [h, s] = location.hash.slice(1).split("/") as [Tab, string | undefined];
       const t = list.includes(h) ? h : list.find((x) => x !== "ask") ?? list[0];
       setTab(t); setSub(SUBS[t]?.some(([k]) => k === s) ? s! : SUBS[t]?.[0][0] ?? "");
@@ -737,7 +740,8 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
         <nav className="sx-nav" aria-label="Sections">
           {show("ask") && <button type="button" className={`sx-new${askOpen ? " on" : ""}`} onClick={() => (askOpen ? closeAsk() : openAsk())} aria-current={askOpen ? "page" : undefined} title="Ask Aedium Agent (Ctrl+K)">
             <span className="sx-plus" aria-hidden>✦</span>Ask Aedium<span className="sx-k">Ctrl K</span></button>}
-          {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}><NavIcon t={t} />{t === "rag" ? "Documents" : t[0].toUpperCase() + t.slice(1)}</a>)}
+          {NAV.map((t) => <a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}><NavIcon t={t} />{TAB_LABEL[t] ?? t[0].toUpperCase() + t.slice(1)}
+            {t === "intake" && box && box.kpi.ready + box.kpi.held > 0 && <i className="sx-cnt">{box.kpi.ready + box.kpi.held}</i>}</a>)}
         </nav>
         {(show("connect") || show("brief")) && <div className="sx-grp">
           <div className="sx-grp-h">Apps</div>
@@ -762,7 +766,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
       <div className="sx-main">
       {/* Page bar on every page but the Brief (which has its own): where you are, and Ask. */}
       {tab !== "brief" && tab !== "ask" && (() => {
-        const name = tab === "rag" ? "Documents" : tab === "connect" ? "Connect AI" : tab[0].toUpperCase() + tab.slice(1);
+        const name = TAB_LABEL[tab] ?? tab[0].toUpperCase() + tab.slice(1);
         const subName = SUBS[tab]?.find(([kk]) => kk === sub)?.[1];
         return (
           <div className="bx-bar sx-pagebar">
@@ -777,7 +781,6 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
       {SUBS[tab] && tab !== "cash" && <nav className="subtabs" aria-label="Sub-pages">
         {SUBS[tab]!.map(([kk, label], i) => <a key={kk} href={i ? `#${tab}/${kk}` : `#${tab}`} aria-current={sub === kk ? "page" : undefined}>{label}
           {tab === "agents" && kk === "approvals" && <i className="cnt">{[d.agents.collection, d.agents.invoiceTrigger, d.agents.contractWatch].filter(Boolean).length}</i>}
-          {tab === "agents" && kk === "po-intake" && box && box.kpi.ready + box.kpi.held > 0 && <i className="cnt pink">{box.kpi.ready + box.kpi.held}</i>}
           </a>)}
       </nav>}
       {setupError && tab !== "connect" && <div className="banner">{setupError}</div>}
@@ -935,7 +938,8 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
       {/* ================= TRACKER ================= */}
 
       {/* ================= AGENTS ================= */}
-      {show("agents") && <main className="screen hero" hidden={tab !== "agents" || sub !== "po-intake"}>
+      {/* ================= PO INTAKE (own page) ================= */}
+      {show("intake") && <main className="screen hero" hidden={tab !== "intake"}>
         <PoInbox box={box} role={role} run={run} pending={pending} toast={setToast} />
       </main>}
       {show("agents") && <main className="screen hero" hidden={tab !== "agents" || sub !== "activity"}>
@@ -1041,7 +1045,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
                   <div className="ev">Evidence: Summary row {d.agents.contractWatch.row_no}, {d.agents.contractWatch.project_number}</div>
                   <Buttons primary="Draft extension" allowed={can(role, "agent.contract_watch")} pending={pending} onPrimary={() => run(decide({ agent: "contract_watch", ref: String(d.agents.contractWatch!.row_no), decision: "approved" }))} onDismiss={() => run(decide({ agent: "contract_watch", ref: String(d.agents.contractWatch!.row_no), decision: "dismissed" }))} onEdit={() => openDraft("contract_watch", String(d.agents.contractWatch!.row_no))} />
                 </article>) : <Empty agent="Contract watch" tone="t-amber" text="No contract with billing left ends in the next 60 days." />}
-              {(() => { const n = pos.filter((p) => p.status === "pending_review").length; return <article className="acard"><div className="dmeta"><span className="tag" style={{ color: "var(--fg)" }}>Extraction</span><span>{n ? `${n} to review` : "Clear"}</span></div><h3>{n ? `Review ${plural(n, "staged PO")}` : "No POs waiting"}</h3><p>{n ? "An assistant extracted these from Outlook, a folder or an attachment. Check the numbers, then approve them into the tracker." : "Ask Claude, ChatGPT or Gemini (via Connect AI) to read a PO and stage it. It appears here for review."}</p>{n > 0 && <div className="abtns"><a className="pill solid" href="#agents/po-intake">Open PO intake</a></div>}</article>; })()}
+              {(() => { const n = pos.filter((p) => p.status === "pending_review").length; return <article className="acard"><div className="dmeta"><span className="tag" style={{ color: "var(--fg)" }}>Extraction</span><span>{n ? `${n} to review` : "Clear"}</span></div><h3>{n ? `Review ${plural(n, "staged PO")}` : "No POs waiting"}</h3><p>{n ? "An assistant extracted these from Outlook, a folder or an attachment. Check the numbers, then approve them into the tracker." : "Ask Claude, ChatGPT or Gemini (via Connect AI) to read a PO and stage it. It appears here for review."}</p>{n > 0 && <div className="abtns"><a className="pill solid" href="#intake">Open PO intake</a></div>}</article>; })()}
               {(() => {
                 const ev = emailEvidence[0];
                 if (!ev) return <Empty agent="Email evidence" tone="t-blue" text="No project email citations found in this filter." />;

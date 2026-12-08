@@ -15,7 +15,7 @@ type Source = { n: number; document_id: number; label: string; cited: string; fi
 type Step = { tool: string; input: Record<string, unknown>; label: string; detail: string };
 type Proposal = { summary: string; steps: Step[] };
 type Review = { state: "open" | "applying" | "applied" | "failed" | "cancelled"; note?: string };
-type Turn = { id: number; q: string; a: string | null; trace: string[]; sources?: Source[]; proposal?: Proposal | null; review?: Review; error?: boolean; stopped?: boolean };
+type Turn = { id: number; q: string; docs?: string[]; a: string | null; trace: string[]; sources?: Source[]; proposal?: Proposal | null; review?: Review; error?: boolean; stopped?: boolean };
 type Prompt = { id: string; name: string; prompt: string; fav: boolean };
 type Chat = { id: number; title: string; at: number; turns: Turn[] };
 type PStep = { label: string; state: "done" | "now" | "todo" | "fail" };
@@ -103,9 +103,10 @@ export default function Agent({ d, question, active, onBack, onApplied }: {
   const [details, setDetails] = useState<Set<number>>(new Set());
   const [copied, setCopied] = useState<string | null>(null);
   const [menu, setMenu] = useState<"" | "more" | "history">("");
-  const [lib, setLib] = useState(false);
-  const [libTab, setLibTab] = useState<"all" | "fav">("all");
-  const [libQ, setLibQ] = useState("");
+  const [plus, setPlus] = useState(false);       // the + menu: which folders to search, documents to attach
+  const [plusQ, setPlusQ] = useState("");
+  const [attached, setAttached] = useState<Doc[]>([]);
+  const plusRef = useRef<HTMLDivElement>(null);
   const [manage, setManage] = useState(false);
   const [edit, setEdit] = useState<{ id?: string; name: string; prompt: string } | null>(null);
   const [prompts, setPrompts] = useState<Prompt[]>(SEED);
@@ -151,11 +152,14 @@ export default function Agent({ d, question, active, onBack, onApplied }: {
     const t = text.trim(); if (!t || busy) return;
     const id = Date.now();
     const history = turns.filter((x) => x.a && !x.error).slice(-4).map((x) => ({ q: x.q, a: x.a! }));
-    setTurns((p) => [...p, { id, q: t, a: null, trace: [] }]); setQ(""); setLib(false);
+    const names = attached.map((x) => x.name);
+    setTurns((p) => [...p, { id, q: t, docs: names.length ? names : undefined, a: null, trace: [] }]); setQ(""); setPlus(false); setAttached([]);
+    // Attached documents go with the question as a focus hint; the server caps the question at 600 characters.
+    const sent = names.length ? `${t.slice(0, 600 - 60 - Math.min(names.join("; ").length, 200))}\n\nFocus on these documents: ${clip(names.join("; "), 200)}` : t;
     const done = (patch: Partial<Turn>) => setTurns((p) => p.map((x) => (x.id === id ? { ...x, ...patch } : x)));
     const ctrl = new AbortController(); abortRef.current = ctrl;
     try {
-      const r = await fetch("/api/ask", { method: "POST", signal: ctrl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ question: t, studio: d.studio, history, mode: mode === "all" ? null : mode }) });
+      const r = await fetch("/api/ask", { method: "POST", signal: ctrl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ question: sent, studio: d.studio, history, mode: mode === "all" ? null : mode }) });
       const j = await r.json();
       const proposal: Proposal | null = j.proposal?.steps?.length ? j.proposal : null;
       done({ a: j.answer || (proposal ? "" : j.error ?? "No answer came back."), trace: j.trace ?? [], sources: Array.isArray(j.sources) ? j.sources : [], proposal, review: proposal ? { state: "open" } : undefined, error: !j.answer && !proposal });
@@ -202,11 +206,14 @@ export default function Agent({ d, question, active, onBack, onApplied }: {
   };
   const jump = (id: number) => document.getElementById(`ap-t-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  const shown = useMemo(() => {
-    const n = libQ.trim().toLowerCase();
-    return prompts.filter((p) => (libTab === "all" || p.fav) && (!n || `${p.name} ${p.prompt}`.toLowerCase().includes(n)));
-  }, [prompts, libTab, libQ]);
-  const pick = (p: Prompt) => { setQ(p.prompt); setLib(false); setTimeout(() => boxRef.current?.focus(), 0); };
+  const pick = (p: Prompt) => { setQ(p.prompt); setTimeout(() => boxRef.current?.focus(), 0); };
+  const attach = (x: Doc) => { setAttached((a) => (a.some((y) => y.key === x.key) ? a.filter((y) => y.key !== x.key) : [...a, x].slice(-5))); setTimeout(() => boxRef.current?.focus(), 0); };
+  useEffect(() => {
+    if (!plus) return;
+    const off = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !plusRef.current?.contains(e.target as Node)) setPlus(false); };
+    document.addEventListener("mousedown", off); document.addEventListener("keydown", off);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", off); };
+  }, [plus]);
   const saveEdit = () => {
     if (!edit || !edit.name.trim() || !edit.prompt.trim()) return;
     const next = edit.id ? prompts.map((p) => (p.id === edit.id ? { ...p, name: edit.name.trim(), prompt: edit.prompt.trim() } : p))
@@ -230,14 +237,14 @@ export default function Agent({ d, question, active, onBack, onApplied }: {
   }, [turns]);
   const looked = useMemo(() => [...new Set(turns.flatMap((t) => t.trace.map((x) => x.split(" ")[0]).filter((n) => n !== "propose_changes" && n !== "search_documents")))], [turns]);
   useEffect(() => {
-    if (ctx !== "docs" || docs || docsErr) return;
+    if ((ctx !== "docs" && !plus) || docs || docsErr) return;
     kbLibrary().then((r) => {
       if (!r.ok) { setDocsErr(r.message); return; }
       const po = (r.pos as PoDoc[]).map((p) => ({ key: `po${p.po_id}-${p.version}`, id: p.document_id, kind: KIND[p.kind] ?? "PO", name: `${p.po_number} v${p.version}${p.client_name ? ` · ${p.client_name}` : ""}`, meta: [p.project_number, p.pages ? plural(p.pages, "page") : null, p.has_pdf ? null : "no PDF"].filter(Boolean).join(" · ") }));
       const legal = (r.legal as LegalDoc[]).map((x) => ({ key: `lg${x.id}`, id: x.id, kind: "Legal", name: x.title, meta: [x.client_name, x.project_number, x.pages ? plural(x.pages, "page") : null].filter(Boolean).join(" · ") }));
       setDocs([...po, ...legal]);
     }).catch(() => setDocsErr("Could not load documents."));
-  }, [ctx, docs, docsErr]);
+  }, [ctx, plus, docs, docsErr]);
   const n = ctxQ.trim().toLowerCase();
   const match = (s: string) => !n || s.toLowerCase().includes(n);
   const ctxCount = ctx === "outputs" ? outputs.length : ctx === "sources" ? cited.length + looked.length : docs?.length ?? 0;
@@ -305,6 +312,7 @@ export default function Agent({ d, question, active, onBack, onApplied }: {
               <div key={t.id} id={`ap-t-${t.id}`} className="ag-turn">
                 <div className="ag-me">
                   <div className="ag-bubble">{t.q}</div>
+                  {!!t.docs?.length && <div className="ap-chips me">{t.docs.map((x) => <span key={x} className="ap-chipx"><Icon p={I.doc} />{clip(x, 40)}</span>)}</div>}
                   <div className="ag-tools">
                     <button type="button" className="ag-ib sm" title={copied === `q${t.id}` ? "Copied" : "Copy"} aria-label="Copy question" onClick={() => copy(`q${t.id}`, t.q)}><Icon p={copied === `q${t.id}` ? I.check : I.copy} /></button>
                     <button type="button" className="ag-ib sm" title="Save prompt" aria-label="Save as prompt" onClick={() => setEdit({ name: "", prompt: t.q })}><Icon p={I.save} /></button>
@@ -380,37 +388,48 @@ export default function Agent({ d, question, active, onBack, onApplied }: {
 
         <div className="ag-bottom ap-bottom">
           <div className="ap-col">
-            {lib && (
-              <div className="ag-lib" role="dialog" aria-label="Saved prompts">
-                <label className="ag-lib-search"><Icon p={I.search} /><input autoFocus placeholder="Search prompts" value={libQ} onChange={(e) => setLibQ(e.target.value)} /></label>
-                <div className="ag-seg" role="group" aria-label="Prompt list">
-                  <button type="button" aria-pressed={libTab === "all"} onClick={() => setLibTab("all")}>All prompts</button>
-                  <button type="button" aria-pressed={libTab === "fav"} onClick={() => setLibTab("fav")}>Favorites</button>
-                </div>
-                <ul>
-                  {shown.map((p) => (
-                    <li key={p.id}>
-                      <button type="button" className="ag-lib-item" onClick={() => pick(p)}><b>{p.name}</b><small>{p.prompt}</small></button>
-                      <button type="button" className={`ag-star${p.fav ? " on" : ""}`} aria-label={p.fav ? "Remove from favorites" : "Add to favorites"} aria-pressed={p.fav} onClick={() => star(p.id)}><Icon p={I.star} /></button>
-                    </li>
-                  ))}
-                  {!shown.length && <li className="ag-empty">{libTab === "fav" ? "No favorites yet. Star a prompt to add it." : "No prompts match."}</li>}
-                </ul>
-                <div className="ag-lib-f"><span>Pick a prompt to add it to the chat box</span><button type="button" className="ag-link" onClick={() => { setManage(true); setLib(false); }}>Manage prompts</button></div>
-              </div>
-            )}
             <form className="ag-compose" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
+              {(attached.length > 0 || mode !== "all") && (
+                <div className="ap-chips">
+                  {mode !== "all" && <span className="ap-chipx scope">{MODE_LABEL[mode] ?? mode} docs only<button type="button" aria-label="Search all documents" onClick={() => setMode("all")}>×</button></span>}
+                  {attached.map((x) => <span key={x.key} className="ap-chipx" title={x.meta}><Icon p={I.doc} />{clip(x.name, 34)}<button type="button" aria-label={`Remove ${x.name}`} onClick={() => attach(x)}>×</button></span>)}
+                </div>
+              )}
               <textarea ref={boxRef} id="askInput" rows={1} aria-label="Message Aedium Agent" value={q} onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(q); } }}
                 placeholder="Ask Aedium anything or request a change…" />
               <div className="ag-bar">
-                <button type="button" className={`ag-spark${lib ? " on" : ""}`} aria-label="Saved prompts" aria-expanded={lib} title="Saved prompts" onClick={() => setLib((v) => !v)}>✦ Prompts</button>
-                {depts.length > 0 && (
-                  <select className="ag-mode" aria-label="Documents to search" title="Documents to search" value={mode} onChange={(e) => setMode(e.target.value)}>
-                    <option value="all">All docs</option>
-                    {depts.map((x) => <option key={x} value={x}>{MODE_LABEL[x] ?? x}</option>)}
-                  </select>
-                )}
+                <div className="ap-plus-wrap" ref={plusRef}>
+                  <button type="button" className={`ap-plus${plus ? " on" : ""}`} aria-label="Add documents" aria-haspopup="menu" aria-expanded={plus} title="Documents" onClick={() => setPlus((v) => !v)}><Icon p={I.plus} /></button>
+                  {plus && (
+                    <div className="ap-pop" role="menu" aria-label="Documents">
+                      {depts.length > 0 && <>
+                        <div className="ap-pop-h">Search in</div>
+                        {[["all", "All documents"], ...depts.map((x) => [x, `${MODE_LABEL[x] ?? x} documents`])].map(([k, label]) => (
+                          <button key={k} type="button" role="menuitemradio" aria-checked={mode === k} className="ap-pop-i" onClick={() => setMode(k)}>
+                            <Icon p={k === "all" ? I.db : I.doc} /><span>{label}</span>{mode === k && <i className="ap-tick"><Icon p={I.check} /></i>}
+                          </button>
+                        ))}
+                        <div className="ap-pop-sep" />
+                      </>}
+                      <div className="ap-pop-h">Add a document{attached.length ? ` · ${attached.length} added` : ""}</div>
+                      <label className="ap-pop-s"><Icon p={I.search} /><input autoFocus placeholder="Find a PO or legal file" value={plusQ} onChange={(e) => setPlusQ(e.target.value)} /></label>
+                      <div className="ap-pop-list">
+                        {!docs && !docsErr && <p className="ap-none">Loading documents…</p>}
+                        {docsErr && <p className="ap-none">{docsErr}</p>}
+                        {docs?.filter((x) => !plusQ.trim() || `${x.name} ${x.meta}`.toLowerCase().includes(plusQ.trim().toLowerCase())).slice(0, 30).map((x) => {
+                          const on = attached.some((y) => y.key === x.key);
+                          return (
+                            <button key={x.key} type="button" role="menuitemcheckbox" aria-checked={on} className="ap-pop-i doc" onClick={() => attach(x)}>
+                              <Icon p={I.doc} /><span><b>{x.name}</b><small>{x.kind}{x.meta ? ` · ${x.meta}` : ""}</small></span>{on && <i className="ap-tick"><Icon p={I.check} /></i>}
+                            </button>
+                          );
+                        })}
+                        {docs && !docs.length && <p className="ap-none">No documents in your folders yet.</p>}
+                      </div>
+                    </div>
+                  )}
+                </div>
                 {busy
                   ? <button type="button" className="ag-send stop" onClick={() => abortRef.current?.abort()} aria-label="Stop answering" title="Stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg></button>
                   : <button type="submit" className="ag-send" disabled={!q.trim()} aria-label="Send" title="Send (Enter)"><Icon p={I.send} /></button>}
@@ -507,7 +526,7 @@ export default function Agent({ d, question, active, onBack, onApplied }: {
                       <span className="ap-fi"><Icon p={I.doc} /></span>
                       <span className="ap-ft"><b>{x.name}</b><small>{x.kind}{x.meta ? ` · ${x.meta}` : ""}</small></span>
                     </button>
-                    <button type="button" className="ag-ib sm" aria-label="Ask about this document" title="Ask about this" onClick={() => { setQ(`About ${x.name}: `); setTimeout(() => boxRef.current?.focus(), 0); }}>✦</button>
+                    <button type="button" className="ag-ib sm" aria-label={attached.some((y) => y.key === x.key) ? "Remove from the question" : "Add to the question"} title={attached.some((y) => y.key === x.key) ? "Added to the question" : "Add to the question"} onClick={() => attach(x)}><Icon p={attached.some((y) => y.key === x.key) ? I.check : I.plus} /></button>
                   </li>
                 ))}
                 {docs && !docs.length && <li className="ap-none">No documents in your folders yet.</li>}

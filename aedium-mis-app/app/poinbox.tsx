@@ -18,6 +18,22 @@ const kindTag = (i: Item) => i.classification === "amendment" ? { t: "Amendment"
 const statusLine = (i: Item) => i.status === "merged" ? { t: `Merged ${i.merged_at ? niceDate(i.merged_at) : ""}`, c: "t-green" } : i.po?.status === "rejected" ? { t: "Rejected", c: "t-grey" }
   : !i.po ? { t: i.skip_reason ?? "Waiting for extraction", c: "t-amber" } : i.held ? { t: `Held · ${i.held.replace(/^Failed check: /, "")}`, c: "t-amber" } : { t: `Ready · ${i.checks.filter((c) => c.ok).length}/${i.checks.length} checks`, c: "t-green" };
 
+type View = "all" | "week" | "ready" | "held" | "merged" | "timed";
+const CARDS: [Exclude<View, "all">, string, string][] = [
+  ["week", "Detected this week", "See this week's documents"],
+  ["ready", "Ready to approve", "See POs that passed every check"],
+  ["held", "Held for review", "See POs waiting on a fix"],
+  ["merged", "Merged today", "See POs merged into the tracker today"],
+  ["timed", "Median email to tracker", "See merge times, slowest first"],
+];
+const EMPTY: Record<Exclude<View, "all">, string> = {
+  week: "Nothing was detected in the last 7 days.",
+  ready: "No PO is ready to approve. Held ones are under Held for review.",
+  held: "Nothing is held. Every staged PO passed its checks.",
+  merged: "Nothing was merged into the tracker today.",
+  timed: "No merged PO has an email receipt time yet, so there is nothing to measure.",
+};
+
 export default function PoInbox({ box, role, run, pending, toast }: { box: Box | null; role: Role; run: Run; pending: boolean; toast: (m: string) => void }) {
   const [sel, setSel] = useState<number | null>(null);
   const [full, setFull] = useState<Full | null>(null);
@@ -34,6 +50,7 @@ export default function PoInbox({ box, role, run, pending, toast }: { box: Box |
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [results, setResults] = useState<Item[] | null>(null);
+  const [view, setView] = useState<View>("all");   // which card filters the Detected list
   const [picked, setPicked] = useState<Item | null>(null);
   const [searching, startSearch] = useTransition();
   const searchBox = useRef<HTMLInputElement>(null);
@@ -46,7 +63,25 @@ export default function PoInbox({ box, role, run, pending, toast }: { box: Box |
   const openSearch = () => { setMode("search"); if (!results) doSearch("", status); setTimeout(() => searchBox.current?.focus(), 50); };
   // After any save the server data changes: keep search results and the picked PO current.
   useEffect(() => { if (mode === "search" && results) doSearch(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [box]);
-  const cur = picked ?? items.find((i) => i.id === sel) ?? items[0] ?? null;
+  // The cards filter the list with the same rules the server uses to count them (lib/inbox.ts).
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString(), today = new Date().toISOString().slice(0, 10);
+  const hoursOf = (i: Item) => (i.merged_at && i.received_at ? (Date.parse(i.merged_at) - Date.parse(i.received_at)) / 3600000 : null);
+  const TEST: Record<View, (i: Item) => boolean> = {
+    all: () => true,
+    week: (i) => i.detected_at >= weekAgo && i.classification !== "not_po",
+    ready: (i) => !!i.ready,
+    held: (i) => i.po?.status === "pending_review" && !!i.held,
+    merged: (i) => !!i.merged_at?.startsWith(today),
+    timed: (i) => hoursOf(i) != null,
+  };
+  const shownItems = view === "timed" ? items.filter(TEST.timed).sort((a, b) => hoursOf(b)! - hoursOf(a)!) : items.filter(TEST[view]);
+  const pickView = (v: View) => {
+    const next = view === v ? "all" : v;
+    setView(next); setMode("inbox"); setPicked(null); setEditing(false);
+    const first = (next === "timed" ? items.filter(TEST.timed).sort((a, b) => hoursOf(b)! - hoursOf(a)!) : items.filter(TEST[next]))[0];
+    if (first) setSel(first.id);
+  };
+  const cur = picked ?? shownItems.find((i) => i.id === sel) ?? shownItems[0] ?? (view === "all" ? items[0] : null) ?? null;
   const onRevised = (poId: number) => { setPicked(null); setMode("inbox"); setSel(-poId); setEditing(true); router.refresh(); };
   useEffect(() => {
     if (!cur?.po_id) { setFull(null); return; }
@@ -75,12 +110,16 @@ export default function PoInbox({ box, role, run, pending, toast }: { box: Box |
         <span className="pill sm">{box.mailboxConnected ? <><i className="live" />Watching shared mailbox · Microsoft Graph · read-only</> : <><i className="live off" />Mailbox: needs Microsoft Graph consent from IT</>}</span>
         <span className="pill sm">{box.runs[0] ? `Last load ${timeOf(box.runs[0].finished_at ?? box.runs[0].started_at)} · ${box.runs[0].source} · ${box.runs[0].detected} detected` : "No scan yet"}</span>
       </div>
-      <div className="f1-kpis num">
-        <div className="card"><b>{k.detected_week}</b><span>Detected this week</span></div>
-        <div className="card"><b>{k.ready}</b><span>Ready to approve</span></div>
-        <div className="card"><b>{k.held}</b><span>Held for review</span></div>
-        <div className="card"><b>{k.merged_today}</b><span>Merged today</span></div>
-        <div className="card"><b>{k.median_hours != null ? `${k.median_hours < 48 ? Math.round(k.median_hours) + " h" : Math.round(k.median_hours / 24) + " d"}` : "—"}</b><span>Median email to tracker</span></div>
+      <div className="f1-kpis num" role="group" aria-label="Filter the detected list">
+        {CARDS.map(([v, label, hint]) => {
+          const val = v === "week" ? k.detected_week : v === "ready" ? k.ready : v === "held" ? k.held : v === "merged" ? k.merged_today
+            : k.median_hours != null ? `${k.median_hours < 48 ? Math.round(k.median_hours) + " h" : Math.round(k.median_hours / 24) + " d"}` : "—";
+          return (
+            <button key={v} type="button" className={`card f1-kpi${view === v ? " on" : ""}${v === "held" && k.held > 0 ? " f1-alert" : ""}`} aria-pressed={view === v} onClick={() => pickView(v)} title={view === v ? "Show everything again" : hint}>
+              <b>{val}</b><span>{label}</span><small>{view === v ? "Showing below · click to clear" : hint}</small>
+            </button>
+          );
+        })}
       </div>
 
       <div className="f1-grid">
@@ -114,8 +153,10 @@ export default function PoInbox({ box, role, run, pending, toast }: { box: Box |
               {results && !results.length && !searching && <div className="empty">No POs match “{q.trim()}”. Try a client name, part of the PO number, or an R-number.</div>}
             </>
           ) : <>
-          <div className="dhead"><h2>Detected</h2><span className="pill sm">Newest</span></div>
-          {items.length ? items.map((i) => {
+          <div className="dhead"><h2>{view === "all" ? "Detected" : CARDS.find(([v]) => v === view)![1]}</h2>
+            {view === "all" ? <span className="pill sm">Newest</span> : <button type="button" className="pill sm" onClick={() => pickView(view)}>Show all ({items.length}) ×</button>}</div>
+          {view !== "all" && <p className="note f1-scount">{shownItems.length} of {items.length} documents{view === "timed" ? " · slowest first" : ""}</p>}
+          {shownItems.length ? shownItems.map((i) => {
             const kt = kindTag(i), st = statusLine(i), conf = i.po?.confidence != null ? Number(i.po.confidence) : null;
             return (
               <button key={i.id} className={`f1-item${!picked && cur?.id === i.id ? " on" : ""}`} onClick={() => { setPicked(null); setSel(i.id); setEditing(false); }}>
@@ -123,10 +164,10 @@ export default function PoInbox({ box, role, run, pending, toast }: { box: Box |
                 <b>{i.po ? `${i.po.client_name ?? "?"} · ${i.po.project_name ?? ""}` : i.subject ?? i.attachment_name ?? "Document"}</b>
                 <small>{i.po ? `${i.po.po_number}${i.po.version > 1 ? ` v${i.po.version}` : ""} · ${i.matched_project_number ?? "no project number yet"}` : `${i.attachment_name ?? ""}${i.attachment_pages ? ` · ${i.attachment_pages} pages` : ""}`}</small>
                 <div className="f1-conf"><i style={{ width: `${(conf ?? 0) * 100}%`, background: conf == null ? "var(--raised)" : conf >= GATE ? "var(--green)" : "var(--amber)" }} /><span>{conf != null ? `${Math.round(conf * 100)}%` : "—"}</span></div>
-                <small className={st.c}>{st.t}</small>
+                <small className={st.c}>{st.t}{view === "timed" && hoursOf(i) != null ? ` · ${hoursOf(i)! < 48 ? `${Math.round(hoursOf(i)!)} h` : `${Math.round(hoursOf(i)! / 24)} d`} email to tracker` : ""}</small>
               </button>
             );
-          }) : <div className="empty">Nothing detected yet. Load POs from a folder (npm run load-pos), upload one, or ask an assistant to stage it through Connect AI.</div>}
+          }) : view !== "all" ? <div className="empty">{EMPTY[view]}</div> : <div className="empty">Nothing detected yet. Load POs from a folder (npm run load-pos), upload one, or ask an assistant to stage it through Connect AI.</div>}
           {box.skipped.length > 0 && <p className="note" style={{ marginTop: 12 }}>{box.skipped.length} document(s) that are not POs are listed under Activity.</p>}
           <p className="note" style={{ marginTop: 12 }}>Emails that are not POs (quotes, RFQs, vendor invoices) are skipped and listed under Activity.</p>
           </>}

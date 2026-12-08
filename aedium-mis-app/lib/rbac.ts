@@ -16,15 +16,15 @@ export const ROLE_NOTE: Record<Role, string> = {
   employee: "Studio view and mail (my work in phase 2).",
 };
 
-// Tracker and Mail tabs removed from the dashboard (22 Nov 2026).
-export const TABS = ["brief", "cash", "plan", "finance", "agents", "ask", "studios", "rag", "connect"] as const;
+// Tracker and Mail tabs removed from the dashboard (22 Nov 2026). PO intake is its own page ("intake") since Dec 2026.
+export const TABS = ["brief", "cash", "plan", "finance", "agents", "intake", "ask", "studios", "rag", "connect"] as const;
 export type TabName = (typeof TABS)[number];
 
 const TAB_ACCESS: Record<Role, TabName[]> = {
   admin: [...TABS],
   ceo: [...TABS],
-  project_manager: ["brief", "cash", "plan", "agents", "ask", "studios", "rag", "connect"],
-  finance: ["brief", "cash", "plan", "finance", "agents", "ask", "rag", "connect"],
+  project_manager: ["brief", "cash", "plan", "agents", "intake", "ask", "studios", "rag", "connect"],
+  finance: ["brief", "cash", "plan", "finance", "agents", "intake", "ask", "rag", "connect"],
   hr: ["brief", "studios", "ask"],
   employee: ["studios"],
 };
