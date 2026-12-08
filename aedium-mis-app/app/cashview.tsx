@@ -111,7 +111,7 @@ function Overview(p: P & { complete: Pipe; approved: Pipe; withFin: Pipe; late90
     { label: "STAGE COMPLETE", n: complete.count, sub: complete.count ? `${inr(complete.value)} · awaiting client` : "Nothing waiting", to: "approvals", live: true },
     { label: "CLIENT APPROVED", n: approved.count, sub: approved.count ? `${inr(approved.value)} · send to Finance` : "Nothing waiting", to: "approvals", live: true },
     { label: "WITH FINANCE", n: withFin.count, sub: withFin.count ? `${inr(withFin.value)} · ${oldestFin} day${oldestFin === 1 ? "" : "s"}` : "Nothing waiting", to: "approvals", live: true },
-    { label: "INVOICED, UNPAID", n: inr(kpi.outstanding), sub: `${plural(kpi.openCount, "open")} · ${inr(kpi.late)} late`, to: "receivables", hot: true },
+    { label: "INVOICED, UNPAID", n: inr(kpi.outstanding), sub: `${kpi.openCount} open · ${inr(kpi.late)} late`, to: "receivables", hot: true },
     { label: "COLLECTED", n: inr(kpi.collectedMonth), sub: `${d.period.label}${d.zohoIsSample ? " · Zoho sample data" : ""}`, to: "receivables" },
   ];
   const topClients = (items: Item[]) => {
@@ -158,7 +158,7 @@ function Overview(p: P & { complete: Pipe; approved: Pipe; withFin: Pipe; late90
           {vals.map((x) => (
             <div key={x.b} className="cx-age">
               <span>{bucketLabel(x.b)}</span>
-              <span className="cx-track"><i className={x.b === "90+" ? "hot" : x.b === "46-90" ? "warn" : ""} style={{ width: `${Math.round((x.v / max) * 100)}%` }} /></span>
+              <span className="cx-track"><i className={x.b === "31-45" || x.b === "46-90" || x.b === "90+" ? "hot" : ""} style={{ width: `${Math.round((x.v / max) * 100)}%` }} /></span>
               <span className="num">{x.v ? inr(x.v) : "₹0"}</span>
             </div>
           ))}

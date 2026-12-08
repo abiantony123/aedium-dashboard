@@ -61,7 +61,7 @@ const BANDS = [
   { key: "90+", label: "90+ days", test: (d: number) => d > 90 },
 ];
 
-// Receivables by age band: one textured bar per band, the 90+ band in rust, with amount and share under each.
+// Receivables by age band: one textured bar per band, bands past 30 days in rust, with amount and share under each.
 export function AgeingChart({ open }: { open: Dash["open"] }) {
   const uid = useId().replace(/:/g, "");
   const total = sum(open.map((i) => i.balance));
@@ -80,7 +80,7 @@ export function AgeingChart({ open }: { open: Dash["open"] }) {
         return (
           <g key={b.key}>
             <title>{`${b.label}: ${inr(b.v)} · ${b.n} invoice${b.n === 1 ? "" : "s"}`}</title>
-            <rect x={cx - bw / 2} y={H - h} width={bw} height={h} rx={1.5} fill={`url(#${uid}${b.key === "90+" ? "r" : "a"})`} />
+            <rect x={cx - bw / 2} y={H - h} width={bw} height={h} rx={1.5} fill={`url(#${uid}${b.key === "31-90" || b.key === "90+" ? "r" : "a"})`} />
             <text x={cx} y={H + 20} textAnchor="middle">{b.label}</text>
             <text x={cx} y={H + 37} textAnchor="middle" className="bx-strong">{b.v ? `${inr(b.v)} · ${total ? Math.round((b.v / total) * 100) : 0}%` : "₹0"}</text>
           </g>

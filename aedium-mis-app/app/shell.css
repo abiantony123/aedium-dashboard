@@ -270,7 +270,7 @@ a.bx-sel:hover{border-color:light-dark(#cfccc4,#3a3a3a)}
 
 /* ---- Bars and tracks: the Brief's fine-line texture ---- */
 .sx-main .lr-track i,.sx-main .cx-track i,.sx-main .p-bar i,.sx-main .f2-track i,.sx-main .mtrack i,.sx-main .cx-bar i{background:var(--hatch)}
-.sx-main .cx-hot .cx-track i,.sx-main .f2-track.late i{background:var(--hatch-rust)}
+.sx-main .cx-hot .cx-track i,.sx-main .f2-track.late i,.sx-main .cx-age .cx-track i.hot{background:var(--hatch-rust)}
 
 /* ---- Modals and sheets ---- */
 .sx-app .sheet,.sx-app .f-modal>div,.sx-app .cx-modal,.sx-app .cx-drawer{border-radius:16px}
@@ -283,7 +283,9 @@ a.bx-sel:hover{border-color:light-dark(#cfccc4,#3a3a3a)}
 .sx-main :is(.f1-item,.f1-mail,.f1-drow,.f1-edit,.f1-gate,.f2-why,.f2-mrow,.f2-tr,.f4-item,.f4-orow,.cx-stage,.cx-act,.cx-ghead,.cx-item.flat,.cx-tr,.cx-facts>div,.cx-lines>div,.cx-line,.dcard,.tc-box,.tc-dec,.f4-ev div,.f1-res){background:var(--tile);border:1px solid var(--bx-line-2);box-shadow:none}
 .sx-main :is(.f1-item,.f4-item,.cx-stage,.cx-act,.cx-ghead,.cx-tr,.f2-mrow,.f4-orow):hover{background:var(--tile-h);border-color:var(--bx-line)}
 .sx-main .cx-stage{border-radius:12px}
-.sx-main .cx-stage.hot{background:var(--bx-dark);border-color:var(--bx-dark);color:var(--bx-dark-fg)}
+/* Invoiced, unpaid: solid rust so late money stands out (dark theme: lighter rust with dark ink). */
+.sx-main .cx-stage.hot{background:light-dark(#8f4a3a,#e08a72);border-color:light-dark(#8f4a3a,#e08a72);color:light-dark(#fff,#2a130c)}
+.sx-main .cx-stage.hot:hover{background:light-dark(#7d3f31,#e89a84)}
 .sx-main .cx-stage.hot *{color:inherit}
 .sx-main .cx-sn{font-size:32px}
 .sx-main .cx-track,.sx-main .lr-track,.sx-main .lr-bar{background:var(--bx-line-2)}
