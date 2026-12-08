@@ -9,8 +9,8 @@
 /* Header */
 .ab-headrow{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 24px;flex-wrap:wrap}
 .ab-header{display:grid;gap:8px;min-width:0;flex:1 1 520px}
-.ab-screen .ab-greet{margin:0;font:500 48px/53px var(--font-head);letter-spacing:-.01em;color:var(--fg)}
-.ab-screen .ab-greet span{display:block;color:var(--muted)}
+.ab-screen .ab-greet{margin:0;font:600 clamp(30px,1.2rem + 1.5vw,40px)/1.16 var(--font-head);letter-spacing:-.018em;color:var(--fg);text-wrap:balance}
+.ab-screen .ab-greet span{display:block;font-weight:400;letter-spacing:-.012em;color:var(--muted)}
 .ab-prov{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font:400 13px/18px var(--font);color:var(--muted)}
 .ab-fresh{display:inline-flex;align-items:center;gap:6px}
 .ab-dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
@@ -100,7 +100,7 @@
 }
 @media (max-width:760px){
   .ab-screen{gap:16px}
-  .ab-screen .ab-greet{font-size:34px;line-height:39px}
+  .ab-screen .ab-greet{font-size:28px;line-height:1.2}
   .ab-kpi .v{font-size:24px;line-height:30px}
   .ab-findings{padding:4px 16px 6px}
   .ab-item{grid-template-columns:1fr;gap:10px;padding:16px 0}
