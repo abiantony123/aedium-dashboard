@@ -110,6 +110,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "Too many questions just now. Try again in a minute.", trace }, { status: 429 });
     if (e instanceof Anthropic.AuthenticationError) return NextResponse.json({ error: "The Anthropic API key on the server is not valid.", trace }, { status: 500 });
+    if (e instanceof Anthropic.APIError && /credit balance/i.test(e.message)) return NextResponse.json({ error: "Ask is paused: the Anthropic account behind it has run out of credits. Top it up under Plans & Billing in the Anthropic console.", trace }, { status: 402 });
     if (e instanceof Anthropic.APIError) return NextResponse.json({ error: `Claude API error ${e.status}. Try again.`, trace }, { status: 502 });
     return NextResponse.json({ error: e instanceof Error ? e.message : "The answer failed.", trace }, { status: 500 });
   }

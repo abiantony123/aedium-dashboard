@@ -20,6 +20,12 @@ const cut = (s: string | null | undefined, n = 60) => { const t = (s ?? "stage")
 const daysSince = (at: string | null | undefined) => (at ? Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 86400000)) : null);
 const BUCKETS = ["90+", "46-90", "31-45", "16-30", "0-15"];
 const bucketLabel = (b: string) => b.replace("-", "–");
+const TITLE: Record<string, ReactNode> = {
+  overview: <>Where is the cash? <em>From stage to bank.</em></>,
+  approvals: <>Stages ready to bill. <em>Approve, then send to Finance.</em></>,
+  receivables: <>Who owes us, <em>and for how long.</em></>,
+  projects: <>Every project line, <em>by what is left to bill.</em></>,
+};
 const go = (t: string) => { location.hash = t === "overview" ? "cash" : `cash/${t}`; };
 
 export default function CashWorkspace(p: {
@@ -50,7 +56,10 @@ export default function CashWorkspace(p: {
     <div className="cx">
       {tab !== "leakage" && (
         <div className="page-top">
-          <div className="eyebrow">Stage-to-cash · {d.period.label}</div>
+          <div className="cx-title">
+            <div className="eyebrow">Stage-to-cash · {d.period.label}</div>
+            <h1>{TITLE[tab]}</h1>
+          </div>
           {p.rangePicker}
         </div>
       )}

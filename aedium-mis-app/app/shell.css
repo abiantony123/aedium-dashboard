@@ -201,3 +201,146 @@ a.bx-sel:hover{border-color:light-dark(#cfccc4,rgba(255,255,255,.25))}
   .bx-since .since .rows{grid-template-columns:1fr}
   .bx-banner{flex-wrap:wrap}
 }
+
+/* =====================================================================================
+   Theme for every page: the Brief look (warm canvas, white cards, serif headings, black primary actions,
+   slate charts, rust for what needs attention). Re-points the app's colour tokens inside the shell, then
+   restyles the shared components. Page-specific layouts keep their structure and behaviour.
+   ===================================================================================== */
+.sx-app{
+  --bg-light:#f6f5f1; --surface-light:#ffffff; --raised-light:#efede8; --line-light:#e6e4de; --border-light:#d8d5ce; --hover-light:#f4f2ed;
+  --fg-light:#161616; --muted-light:#77756f; --dim-light:#8a877f; --pink-text-light:#8f4a3a; --blue-soft-light:#3b4350; --amber-light:#a8701c; --green-light:#2f7a4c;
+  --bg:light-dark(var(--bg-light),var(--bg-dark)); --surface:light-dark(var(--surface-light),var(--surface-dark)); --raised:light-dark(var(--raised-light),var(--raised-dark));
+  --line:light-dark(var(--line-light),var(--line-dark)); --border:light-dark(var(--border-light),var(--border-dark)); --hover:light-dark(var(--hover-light),var(--hover-dark));
+  --fg:light-dark(var(--fg-light),var(--fg-dark)); --muted:light-dark(var(--muted-light),var(--muted-dark)); --dim:light-dark(var(--dim-light),var(--dim-dark));
+  --pink-text:light-dark(var(--pink-text-light),#e08a72); --blue-soft:light-dark(var(--blue-soft-light),#c4cad6); --amber:light-dark(var(--amber-light),var(--amber-dark)); --green:light-dark(var(--green-light),var(--green-dark));
+  --pink:light-dark(#8f4a3a,#e08a72); --blue:light-dark(#3b4350,#c4cad6);
+  --acc-text:light-dark(#161616,#f2f0ea); --acc-fill:light-dark(#161616,#f2f0ea); --acc-ink:light-dark(#ffffff,#161616);
+  --hero-bg:light-dark(#ffffff,rgba(255,255,255,.04)); --hero-fg:var(--fg); --hero-sub:var(--muted); --hero-eyebrow:var(--muted); --hero-edge:var(--line); --hero-line:var(--border);
+  --hero-inv-bg:var(--acc-fill); --hero-inv-fg:var(--acc-ink); --hero-chip:var(--raised); --hero-hover:var(--hover);
+  --age0:light-dark(#c9c6bf,#55534f); --age1:light-dark(#8b919c,#8b919c); --age2:light-dark(#3b4350,#c4cad6); --age3:light-dark(#8f4a3a,#e08a72);
+  --hatch:repeating-linear-gradient(90deg,var(--bx-bar) 0 1.2px,color-mix(in srgb,var(--bx-bar) 22%,transparent) 1.2px 3px);
+  --hatch-rust:repeating-linear-gradient(90deg,var(--bx-rust) 0 1.2px,color-mix(in srgb,var(--bx-rust) 22%,transparent) 1.2px 3px);
+  accent-color:var(--acc-fill);
+}
+
+/* ---- Page bar (every page except the Brief, which has its own) ---- */
+.sx-pagebar{margin:0 -36px}
+.sx-main>.subtabs,.sx-main .cx-tabs{display:flex;flex-wrap:wrap;gap:22px;margin:4px 0 0;padding:0;border:0;border-bottom:1px solid var(--bx-line);border-radius:0;background:transparent}
+.sx-main .subtabs a,.sx-main .cx-tabs a{min-height:42px;height:42px;padding:0;border-radius:0;background:transparent!important;color:var(--bx-muted)!important;font:500 14.5px/1 var(--font);border-bottom:2px solid transparent;margin-bottom:-1px;gap:8px}
+.sx-main .subtabs a:hover,.sx-main .cx-tabs a:hover{color:var(--bx-ink)!important;background:transparent}
+.sx-main .subtabs a[aria-current="page"],.sx-main .cx-tabs a.on{color:var(--bx-ink)!important;border-bottom-color:var(--bx-ink);font-weight:600}
+.sx-main .subtabs .cnt,.sx-main .cx-tabs a .cx-n,.sx-main .subtabs .cnt.pink,.sx-main .subtabs a[aria-current="page"] .cnt.pink,.sx-main .cx-tabs a.on .cx-n{margin-left:0;min-width:20px;height:20px;padding:0 6px;border-radius:6px;background:var(--bx-tag);color:var(--bx-ink-2);font:600 11.5px/20px var(--font);text-align:center}
+
+/* ---- Type ---- */
+.sx-main .hero{padding-top:22px}
+.sx-main .eyebrow,.sx-main .cx-eyebrow{color:var(--bx-muted);font:600 12px/16px var(--font);letter-spacing:.14em}
+.sx-main h1{font:400 clamp(30px,1.1rem + 1.6vw,40px)/1.12 var(--font-head);letter-spacing:-.02em;color:var(--bx-ink);margin-top:10px}
+.sx-main h1 em{color:var(--bx-muted)}
+.sx-main h2{font:400 21px/1.2 var(--font-head);letter-spacing:-.01em;color:var(--bx-ink)}
+.sx-main h3{font-family:var(--font-head);font-weight:400;letter-spacing:-.01em}
+.sx-main .big,.sx-main .cx-sn,.sx-main .f2-big,.sx-main .f1-big{font-family:var(--font-head);font-weight:400;letter-spacing:-.02em}
+.sx-main .biglbl{font-size:14px;color:var(--bx-ink-2)}
+.sx-main .note,.sx-main .cx-mute{color:var(--bx-muted)}
+
+/* ---- Cards ---- */
+.sx-main .card,.sx-main .cx-card,.sx-main .brief,.sx-main .gate,.sx-main .mult,.sx-main .kd-card,.sx-main .audit-card{background:var(--bx-card);border:1px solid var(--bx-line);border-radius:16px;box-shadow:0 1px 2px rgb(20 20 20 / .03)}
+.sx-main .card{padding:22px}
+.sx-main .acard{background:light-dark(#faf9f6,rgba(255,255,255,.03));border:1px solid var(--bx-line);border-radius:14px}
+.sx-main .acard:hover{border-color:var(--border)}
+.sx-main .cx-kpi{background:var(--bx-card);border:1px solid var(--bx-line);border-radius:14px}
+.sx-main .cx-kpi:hover{background:light-dark(#fbfaf7,rgba(255,255,255,.06));border-color:var(--border)}
+.sx-main .banner{background:var(--bx-card);border:1px solid var(--bx-line);border-left:3px solid var(--bx-amber);border-radius:12px;color:var(--bx-ink-2)}
+body.aurora .sx-main .card,body.aurora .sx-main .cx-card,body.aurora .sx-main .cx-kpi,body.aurora .sx-main .acard{background:rgba(24,18,48,.55)}
+
+/* ---- Controls ---- */
+.sx-main .pill{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--bx-line);background:var(--bx-btn);color:var(--bx-ink);font:500 14px/1 var(--font)}
+.sx-main .pill:hover:not(:disabled){border-color:light-dark(#cfccc4,rgba(255,255,255,.25))}
+.sx-main .pill.sm{height:32px;padding:0 11px;font-size:13px}
+.sx-main .pill.solid,.sx-main .pill.pink,.sx-main .kpill.pink{background:var(--bx-dark);border-color:var(--bx-dark);color:var(--bx-dark-fg)}
+.sx-main .pill.solid:hover:not(:disabled),.sx-main .pill.pink:hover:not(:disabled){filter:brightness(.88)}
+.sx-main .pill:disabled{opacity:.5}
+.sx-main .seg{background:var(--bx-tag);border:0;border-radius:10px;padding:3px}
+.sx-main .seg button{height:32px;padding:0 14px;border-radius:8px;font:500 13.5px/1 var(--font);color:var(--bx-muted)}
+.sx-main .seg button[aria-pressed="true"]{background:var(--bx-card);color:var(--bx-ink);box-shadow:0 1px 2px rgb(0 0 0 / .08)}
+.sx-main .tag,.sx-main .ktag{height:24px;padding:0 9px;border-radius:7px;background:var(--bx-tag);font-size:12.5px;font-weight:500}
+.sx-main .field{background:var(--bx-card);border:1px solid var(--bx-line);border-radius:10px}
+.sx-main .field:focus{outline:0;border-color:var(--bx-ink-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--bx-ink) 10%,transparent)}
+.sx-main .linkbtn,.sx-main .cx-link,.sx-main .cx-linkbtn{color:var(--bx-ink);text-decoration:none;border-bottom:1px solid light-dark(#cfccc4,rgba(255,255,255,.3));font-weight:500}
+.sx-main .krow{border-top-color:var(--bx-line-2)}
+.sx-main .dhead{gap:12px}
+.sx-main .vchip,.sx-main .vchip2{background:var(--bx-tag);color:var(--bx-ink)}
+
+/* ---- Bars and tracks: the Brief's fine-line texture ---- */
+.sx-main .lr-track i,.sx-main .cx-track i,.sx-main .p-bar i,.sx-main .f2-track i,.sx-main .mtrack i,.sx-main .cx-bar i{background:var(--hatch)}
+.sx-main .cx-hot .cx-track i,.sx-main .f2-track.late i{background:var(--hatch-rust)}
+
+/* ---- Modals and sheets ---- */
+.sx-app .sheet,.sx-app .f-modal>div,.sx-app .cx-modal,.sx-app .cx-drawer{border-radius:16px}
+.sx-main .cx .page-top{align-items:flex-end;margin-bottom:18px}
+.sx-main .cx-title{display:grid;gap:0;min-width:0;flex:1}
+.sx-main .cx-bar{margin-bottom:4px}
+
+/* ---- Inner tiles: list rows and blocks inside cards read as quiet warm tiles with a hairline ---- */
+.sx-app{--tile:light-dark(#faf9f6,rgba(255,255,255,.04));--tile-h:light-dark(#f4f2ed,rgba(255,255,255,.07))}
+.sx-main :is(.f1-item,.f1-mail,.f1-drow,.f1-edit,.f1-gate,.f2-why,.f2-mrow,.f2-tr,.f4-item,.f4-orow,.cx-stage,.cx-act,.cx-ghead,.cx-item.flat,.cx-tr,.cx-facts>div,.cx-lines>div,.cx-line,.dcard,.tc-box,.tc-dec,.f4-ev div,.f1-res){background:var(--tile);border:1px solid var(--bx-line-2);box-shadow:none}
+.sx-main :is(.f1-item,.f4-item,.cx-stage,.cx-act,.cx-ghead,.cx-tr,.f2-mrow,.f4-orow):hover{background:var(--tile-h);border-color:var(--bx-line)}
+.sx-main .cx-stage{border-radius:12px}
+.sx-main .cx-stage.hot{background:var(--bx-dark);border-color:var(--bx-dark);color:var(--bx-dark-fg)}
+.sx-main .cx-stage.hot *{color:inherit}
+.sx-main .cx-sn{font-size:32px}
+.sx-main .cx-track,.sx-main .lr-track,.sx-main .lr-bar{background:var(--bx-line-2)}
+.sx-main .cx-count,.sx-main .cx-flag{background:var(--bx-tag)}
+.sx-main .srow{background:var(--tile);border:1px solid var(--bx-line-2)}
+
+/* ---- Plan, Forecast, Studios: brand blue / pink / lime fills become slate (with texture) and rust ---- */
+.sx-app :is(.mult,.f2-cash,.brief){
+  --hero-bg:var(--bx-card); --hero-fg:var(--bx-ink); --hero-sub:var(--bx-muted); --hero-eyebrow:var(--bx-muted); --hero-edge:var(--bx-line); --hero-line:var(--bx-line);
+  --hero-inv-bg:var(--bx-dark); --hero-inv-fg:var(--bx-dark-fg); --hero-chip:var(--bx-tag); --hero-hover:var(--tile-h);
+}
+.sx-app{--hl:var(--bx-bar);--hl2:var(--bx-stone)}
+.sx-main .mult .mtrack{background:var(--bx-line-2)}
+.sx-main .p-bar i,.sx-main .f2-track .l,.sx-main .f2-range i,.sx-main .f2-share i{background:var(--hatch)}
+.sx-main .bar .b1,.sx-main .p-cols .f,.sx-main .f2-p i{background:var(--bx-bar)}
+.sx-main .f2-coll{background:var(--hatch-rust)}
+.sx-main .f2-coll-v{color:var(--bx-rust)}
+.sx-main [class*="f2-"] .t-blue{color:var(--bx-bar)}
+.sx-main .k-blue{background:var(--bx-bar);color:var(--bx-dark-fg)}
+.sx-main :is(.f1-item.on,.f4-item.on){background:var(--bx-card);border-color:var(--bx-ink);box-shadow:0 0 0 1px var(--bx-ink)}
+.sx-main .f4-stake{background:var(--bx-dark);color:var(--bx-dark-fg);border-radius:16px}
+.sx-main .f4-stake *{color:inherit}
+.sx-main .kd-ico{background:var(--bx-dark);color:var(--bx-dark-fg)}
+.sx-main .cx-item input{accent-color:var(--bx-ink)}
+.sx-app .drp-day.lo,.sx-app .drp-day.hi,.sx-app .drp-apply{background:var(--bx-dark);border-color:var(--bx-dark);color:var(--bx-dark-fg)}
+.sx-main .mnote{background:var(--tile);color:var(--bx-ink-2);border:1px solid var(--bx-line-2);border-left:3px solid var(--bx-rust);border-radius:10px;font-size:14px}
+.sx-main .mult .x{font-family:var(--font-head);font-weight:400}
+
+/* ---- KPI strips: one card split by hairlines, serif figures ---- */
+.sx-main .a-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;margin-top:24px;background:var(--bx-card);border:1px solid var(--bx-line);border-radius:16px;overflow:hidden}
+.sx-main .a-kpis>div{padding:18px 22px;border-left:1px solid var(--bx-line-2)}
+.sx-main .a-kpis>div:first-child{border-left:0}
+.sx-main .a-kpis .big{font-size:34px}
+.sx-main .a-kpis .biglbl{margin-top:8px;font-size:13.5px;color:var(--bx-muted)}
+.sx-main :is(.f1-kpis,.f4-kpis) .card{padding:18px 20px}
+.sx-main :is(.f1-kpis,.f4-kpis) b,.sx-main .f4-kpis .card b{font:400 32px/1.05 var(--font-head);letter-spacing:-.02em}
+.sx-main .p-kpis>div{background:var(--tile);border:1px solid var(--bx-line-2);border-radius:12px}
+.sx-main .p-kpis b{font:400 22px/1.1 var(--font-head)}
+.sx-main .cx-kpi .big,.sx-main .cx-kpi b{font-family:var(--font-head);font-weight:400}
+.sx-main .trow{background:var(--tile);border:1px solid var(--bx-line-2)}
+.sx-main :is(input[type="text"],input[type="search"],input[type="number"],input[type="email"],input:not([type]),select,textarea):not(.drp-inputs input){background:var(--bx-card);border-color:var(--bx-line);color:var(--bx-ink)}
+.sx-main :is(input,select,textarea):focus-visible{outline:0;border-color:var(--bx-ink-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--bx-ink) 10%,transparent)}
+
+/* ---- Dark (aurora) theme: keep the Brief's warm-white primary actions and underline tabs instead of cyan ---- */
+body.aurora .sx-main :is(.pill.pink,.kpill.pink,.pill.solid),body.aurora .sx-app .drp-apply{background:var(--bx-dark);border-color:var(--bx-dark);color:var(--bx-dark-fg)}
+body.aurora .sx-main :is(.subtabs a[aria-current="page"],.cx-tabs a.on){background:transparent;color:var(--bx-ink)}
+body.aurora .sx-main :is(.subtabs a[aria-current="page"] .cnt.pink,.cx-tabs a.on .cx-n){background:var(--bx-tag);color:var(--bx-ink-2)}
+
+/* ---- Full-height sidebar: the app canvas is zoomed (.wrap zoom .8 / .86 / .92), which also shrinks 100vh,
+   so the sidebar and canvas divide the viewport height by the same zoom to reach the bottom of the window. ---- */
+.sx-app{--z:1;min-height:calc(100dvh / var(--z))}
+@media (min-width:1101px){ .sx-app{--z:.8} }
+@media (min-width:1700px){ .sx-app{--z:.86} }
+@media (max-width:1100px){ .sx-app{--z:.92} }
+@media (max-width:760px){ .sx-app{--z:1} }
+.sx-side{height:calc(100dvh / var(--z))}
+@media (max-width:900px){ .sx-side{height:auto} }

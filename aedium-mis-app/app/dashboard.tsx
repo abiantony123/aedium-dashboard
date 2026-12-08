@@ -779,6 +779,19 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
         </div>
       </aside>
       <div className="sx-main">
+      {/* Page bar on every page but the Brief (which has its own): where you are, and Ask. */}
+      {tab !== "brief" && (() => {
+        const name = tab === "rag" ? "Documents" : tab === "connect" ? "Connect AI" : tab[0].toUpperCase() + tab.slice(1);
+        const subName = SUBS[tab]?.find(([kk]) => kk === sub)?.[1];
+        return (
+          <div className="bx-bar sx-pagebar">
+            <div className="bx-crumb">{subName ? <>{name} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg> <b>{subName}</b></> : <b>{name}</b>}</div>
+            <div className="bx-bar-r">
+              {show("ask") && <button type="button" className="bx-btn dark" onClick={() => askAbout()}><span aria-hidden>✦</span> Ask Aedium</button>}
+            </div>
+          </div>
+        );
+      })()}
 
       {SUBS[tab] && tab !== "cash" && <nav className="subtabs" aria-label="Sub-pages">
         {SUBS[tab]!.map(([kk, label], i) => <a key={kk} href={i ? `#${tab}/${kk}` : `#${tab}`} aria-current={sub === kk ? "page" : undefined}>{label}
