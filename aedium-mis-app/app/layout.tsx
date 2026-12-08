@@ -6,7 +6,6 @@ import "./brief.css";
 import "./spotlight.css";
 import "./agent.css";
 import "./login.css";
-import "./aurora.css";
 import "./shell.css";
 
 // Editorial type: Source Serif 4 for headlines, Source Sans 3 for body text and figures.

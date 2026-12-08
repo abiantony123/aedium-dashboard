@@ -161,20 +161,6 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
     const nav = a?.parentElement;
     if (a && nav && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: a.offsetLeft - nav.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2, behavior: "smooth" });
   }, [tab]);
-  // Aurora theme (violet glow + glass, cyan accent): dark mode only, every page.
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const pick = document.querySelector('meta[name="color-scheme"]')?.getAttribute("content");
-      const dark = pick === "dark" || (pick !== "light" && mq.matches);
-      document.body.classList.toggle("aurora", dark);
-    };
-    apply();
-    const mo = new MutationObserver(apply);
-    mo.observe(document.head, { subtree: true, childList: true, attributes: true, attributeFilter: ["content"] });
-    mq.addEventListener("change", apply);
-    return () => { mo.disconnect(); mq.removeEventListener("change", apply); document.body.classList.remove("aurora"); };
-  }, [tab]);
   const [meOpen, setMeOpen] = useState(false);
   const meRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
