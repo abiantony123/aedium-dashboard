@@ -41,6 +41,16 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 // The popover is portalled to <body> with fixed coordinates, so the glass card (backdrop-filter) cannot clip or
 // re-anchor it. It opens beside the row on the side with room (right first), or below it on narrow screens.
 type SinceItem = { k: string; main: string; meta: string; amt?: string };
+// "In this period" tiles: an icon and source per kind of change, so the four or five rows read at a glance.
+const SINCE_ICON: Record<string, React.ReactNode> = {
+  "sp-po": <><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h4" /></>,
+  "sp-inv": <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></>,
+  "sp-stg": <><circle cx="12" cy="12" r="8.5" /><path d="m8.5 12.5 2.4 2.4 4.8-5.4" /></>,
+  "sp-rcpt": <><path d="M12 4v13M7 12l5 5 5-5" /><path d="M5 20h14" /></>,
+  "sp-end": <><circle cx="12" cy="13" r="7.5" /><path d="M12 9.5V13l2.5 1.6M10 2.5h4" /></>,
+};
+const SINCE_NOTE: Record<string, string> = { "sp-po": "PO intake", "sp-inv": "Zoho Books", "sp-stg": "Marked in the MIS", "sp-rcpt": "Cash in · Zoho Books", "sp-end": "Fee still to bill" };
+
 function SinceRow({ id, label, value, count, title, sub, items, empty }: { id: string; label: string; value: React.ReactNode; count: number; title: string; sub: string; items: SinceItem[]; empty: string }) {
   const [pos, setPos] = useState<{ style: React.CSSProperties; side: "right" | "left" | "below" } | null>(null);
   const row = useRef<HTMLDivElement>(null);
@@ -68,10 +78,12 @@ function SinceRow({ id, label, value, count, title, sub, items, empty }: { id: s
     if (Math.abs(clamped - top) > 1) p.style.top = `${clamped}px`;
   }, [pos]);
   return (
-    <div ref={row} className={`srow has-pop${pos ? " open" : ""}`} tabIndex={0} aria-describedby={pos ? id : undefined}
+    <div ref={row} className={`srow has-pop sw-${id.slice(3)}${pos ? " open" : ""}`} tabIndex={0} aria-describedby={pos ? id : undefined}
       onMouseEnter={place} onMouseLeave={() => setPos(null)} onFocus={place} onBlur={() => setPos(null)}
       onKeyDown={(e) => { if (e.key === "Escape") setPos(null); }}>
-      <span>{label}</span><span className="vchip">{value}</span>
+      <span className="sw-ic" aria-hidden><svg viewBox="0 0 24 24">{SINCE_ICON[id] ?? <circle cx="12" cy="12" r="3" />}</svg></span>
+      <span className="sw-lt"><b>{label}</b><small>{SINCE_NOTE[id] ?? sub.split(" · ")[0]}</small></span>
+      <span className="vchip">{value}</span><span className="sw-go" aria-hidden>›</span>
       {pos && createPortal(
         <div ref={pop} className={`spop sp-fixed at-${pos.side}`} role="tooltip" id={id} style={pos.style}>
           <div className="spop-h"><b>{title}</b><span>{sub}</span></div>
@@ -792,7 +804,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
           fyi={findings.filter((f) => !BRIEF_COVERS.has(f.id)).map((f) => ({ id: f.id, fact: f.fact, label: f.action.label, href: `#${f.action.tab}` }))}>
         {/* Recent activity, shown under "Who owes most". */}
           <section className="since bx-since-in">
-            <h3>{d.period.custom ? "In this period" : "Since yesterday"}</h3>
+            <div className="sw-head"><h3>{d.period.custom ? "In this period" : "Since yesterday"}</h3><span className="sw-when">{d.period.custom ? d.period.label : "Last 24 hours"}</span></div>
             <div className="rows">
               {(() => {
                 const si = d.sinceItems;
@@ -808,7 +820,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
                 const changed = (show("agents") ? poWin.length : 0) + d.since.invoices + d.since.stages + si.receipts.length + d.since.expiring;
                 if (!changed) return <p className="since-none">Nothing changed {win}: no new POs, invoices, receipts or completed stages.</p>;
                 return <>
-                  {show("agents") && poWin.length > 0 && <SinceRow id="sp-po" label="POs raised" value={`${poWin.length}${poTotal ? ` · ${inr(poTotal)}` : ""}`} count={poWin.length}
+                  {show("agents") && poWin.length > 0 && <SinceRow id="sp-po" label="POs raised" value={<>{poWin.length}{poTotal ? <small>{inr(poTotal)}</small> : null}</>} count={poWin.length}
                     title="POs raised" sub={`PO intake · ${win}`} empty={`No new POs ${win}.${lastPo ? ` Last one ${shortDay(lastPo.slice(0, 10))}.` : ""}`}
                     items={poWin.map((p) => ({ k: String(p.id), main: p.client_name ?? p.po_number, meta: `${p.po_number}${p.version > 1 ? ` v${p.version}` : ""} · ${poStatus[p.status] ?? p.status} · ${shortDay(p.created_at.slice(0, 10))}`, amt: p.total_value ? inr(Number(p.total_value)) : undefined }))} />}
                   {d.since.invoices > 0 && <SinceRow id="sp-inv" label="Invoices raised" value={d.since.invoices} count={d.since.invoices}
