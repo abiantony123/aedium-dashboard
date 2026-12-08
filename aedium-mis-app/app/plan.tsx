@@ -11,15 +11,19 @@ type Esc = Awaited<ReturnType<typeof escalations>>;
 type Proj = Awaited<ReturnType<typeof projection>>;
 type Run = (p: Promise<{ ok: boolean; message: string }>) => void;
 
+const addMonths = (ym: string, k: number) => { const t = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5)) - 1 + k; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 type ConsItem = Plan["construction"][number];
 function ConsRow({ c, editable, pending, run }: { c: ConsItem; editable: boolean; pending: boolean; run: Run }) {
   const [start, setStart] = useState(c.start ?? "");
   const [months, setMonths] = useState(c.months_set != null ? String(c.months_set) : "");
+  // First and last instalment month for the start and duration typed in (or saved).
+  const n = months ? Number(months) : c.months;
+  const span = /^\d{4}-\d{2}$/.test(start) && n >= 1 ? `${monthLabel(start)} – ${monthLabel(addMonths(start, n - 1))}` : null;
   const basis = c.months_set != null ? "set here" : c.basis === "stage" ? "from the PO wording" : c.basis === "contract" ? "from contract validity" : "assumed";
   return (
     <div className="crow2">
       <div className="pname"><b>{c.client ?? c.project ?? c.project_number}</b><span>{[c.studio, c.project_number.trim()].filter(Boolean).join(" · ")}</span></div>
-      <div className="num">{inr(c.fee)}<small>{c.months} months · {basis}</small></div>
+      <div className="num">{inr(c.fee)}<small>{c.months} months · {basis}</small>{span && <small>Instalments {span}</small>}</div>
       {editable ? (
         <div className="acts">
           <input aria-label="Construction start month" className="field" type="month" value={start} onChange={(e) => setStart(e.target.value)} />

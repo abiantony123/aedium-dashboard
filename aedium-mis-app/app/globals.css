@@ -727,6 +727,8 @@ dialog.sheet{max-height:calc(100vh - 48px);overflow:auto}
 .p-cons .pname span,.p-cons .crow2 small{color:var(--muted);font-size:13px;display:block}
 .p-cons .acts{display:flex;gap:8px;flex-wrap:wrap}
 .p-cons .field{height:38px;min-width:0;flex:1 1 120px}
+.p-cons input[type="month"].field{flex:1 1 175px;min-width:175px}
+.p-cons input[type="number"].field{flex:0 1 96px}
 .p-cons .pill{height:38px;font-size:14.5px}
 @media (max-width:760px){ .p-cons .crow2{grid-template-columns:1fr} }
 /* ---------- escalation actions (Plan) ---------- */
