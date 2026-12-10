@@ -2,6 +2,7 @@ import { headers, cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { supabaseServer, isAllowedEmail, demoMode, passHash, PASS_COOKIE, ROLE_COOKIE, dataClient } from "@/lib/supabase/server";
 import { ROLES, ROLE_LABEL, ROLE_NOTE, isRole } from "@/lib/rbac";
+import { AediumLockup, AediumMark } from "../logo";
 
 export const dynamic = "force-dynamic";
 
@@ -53,8 +54,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
     <main className="lx">
       <section className="lx-form">
         <div className="lx-inner">
-          <span className="lx-mark" aria-hidden>A</span>
-          <h1>Sign in to Aedium</h1>
+          <AediumLockup />
+          <h1>Sign in to the MIS</h1>
           {demo ? (
             <form action={enterDemo} className="lx-fields">
               {process.env.DEMO_PASSCODE && (
@@ -114,6 +115,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
           <rect width="800" height="1000" fill="url(#lxFade)" />
           <rect width="800" height="1000" filter="url(#lxGrain)" />
         </svg>
+        <div className="lx-art-brand"><AediumMark size={26} /><span>AEDIUM</span></div>
         <blockquote>
           <p>One live view of every project, stage and invoice.</p>
           <cite>Aedium Design · Management information system</cite>

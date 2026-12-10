@@ -18,7 +18,8 @@ body:has(.sx-app){padding:0;background:light-dark(#f6f5f1,var(--bg))}
 /* ---------- Sidebar ---------- */
 .sx-side{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--sx-side);color:var(--sx-side-fg);padding:18px 12px 14px;display:flex;flex-direction:column;gap:22px;z-index:20;scrollbar-width:thin;scrollbar-color:#333 transparent}
 .sx-top{display:flex;align-items:center;gap:2px;padding:0 4px 0 8px}
-.sx-word{flex:1;font:500 25px/1 var(--font-head);letter-spacing:-.01em;color:#fff}
+.sx-word{flex:1;display:flex;align-items:center;gap:10px;font:500 25px/1 var(--font-head);letter-spacing:-.01em;color:#fff}
+.sx-word .ae-mark{flex:none;margin-top:-2px}
 .sx-ico,.sx-side .bell .icon{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:var(--sx-side-mute);display:grid;place-items:center;padding:0;position:relative}
 .sx-ico:hover,.sx-side .bell .icon:hover{background:var(--sx-side-2);color:#fff}
 .sx-ico:disabled{opacity:.5}

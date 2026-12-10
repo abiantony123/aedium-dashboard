@@ -1,4 +1,5 @@
 "use client";
+import { AediumMark } from "./logo";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -739,7 +740,7 @@ export default function Dashboard({ catalog, data: dRaw, email, role, roleStudio
       {/* App shell: a dark sidebar like a desktop app (sections, Ask, apps, the signed-in person) beside a warm canvas. */}
       <aside className="sx-side" aria-label="Aedium">
         <div className="sx-top">
-          <div className="sx-word">Aedium</div>
+          <div className="sx-word"><AediumMark size={24} />Aedium</div>
           <Bell notes={notifications} />
           <button type="button" className="sx-ico" onClick={refreshData} disabled={pending} title={`Refresh data${d.lastRun?.finished_at ? ` · tracker imported ${niceDate(d.lastRun.finished_at)}` : ""}`} aria-label="Refresh data">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></svg>
